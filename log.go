@@ -1,0 +1,57 @@
+package gbase8s
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"time"
+
+	"github.com/maktub/go-gbase8s/internal"
+)
+
+type Logger interface {
+	Print(v ...any)
+}
+
+type LoggingConn struct {
+	net.Conn
+}
+
+var defaultLogger = Logger(log.New(os.Stderr, "[gbase8s] ", log.Ldate|log.Ltime))
+
+// 什么都不做 可生产环境使用
+type NullLogger struct{}
+
+func (n *NullLogger) Print(...any) {}
+
+// 自己设置日志输出 比如json格式 其他信息展示 自主可控
+func SetLogger(logger Logger) error {
+	if logger == nil {
+		return errors.New("logger is nil")
+	}
+	defaultLogger = logger
+	return nil
+}
+
+func (lc *LoggingConn) Write(b []byte) (n int, err error) {
+	n, err = lc.Conn.Write(b)
+	if n > 0 {
+		now := time.Now().Format(timeFormat)
+		fmt.Printf("[TRACE][SEND][%s][%s] → %x\n", now, internal.GetSqName(b), b)
+		printHexDump(b)
+	}
+	return
+}
+
+func (lc *LoggingConn) Read(b []byte) (n int, err error) {
+	n, err = lc.Conn.Read(b)
+	if n > 0 {
+		now := time.Now().Format(timeFormat)
+		received := b[:n]
+		fmt.Printf("[TRACE][RECV][%s][%s] ← %x\n", now, internal.GetSqName(b), received)
+		printHexDump(received)
+	}
+	return
+}
