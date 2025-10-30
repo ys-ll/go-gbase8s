@@ -19,105 +19,81 @@ func NewDescribeResp() *describeResponse {
 	}
 }
 
-func (d *describeResponse) DecodeMsg(conn internal.Transport) (resp *protocol.DescResponse, err error) {
-	resp = new(protocol.DescResponse)
-	sqType, err := conn.ReadN(2)
+func (d *describeResponse) DecodeMsg(conn internal.Transport) (*protocol.DescResponse, error) {
+	// tupleSize 文档上不对吧 应该也是4猜对吧  32k
+	// 一次性读取固定头部字段: sqType(2) + stmtType(2) + stmtID(2) + eCost(4) + tupleSize(4) + output(2) + tableSize(4) = 20字节
+	headerBuf, err := conn.ReadN(20)
 	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read sqType: %w", err)
-	}
-	stmtType, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read stmttype: %w", err)
-	}
-	stmtID, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read stmtid: %w", err)
-	}
-	eCost, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read ecost: %w", err)
-	}
-	tupleSize, err := conn.ReadN(4) // 文档上不对吧 应该也是4猜对吧  32k
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read tuple size: %w", err)
-	}
-	output, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read output: %w", err)
-	}
-	tableSize, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("describe response: failed to read table size: %w", err)
+		return nil, fmt.Errorf("describe response: failed to read header: %w", err)
 	}
 
-	resp.SqType = constants.ProtocolType(binary.BigEndian.Uint16(sqType))
-	resp.StmtType = binary.BigEndian.Uint16(stmtType)
-	resp.StmtID = binary.BigEndian.Uint16(stmtID)
-	resp.ECost = binary.BigEndian.Uint32(eCost)
-	resp.TupleSize = binary.BigEndian.Uint32(tupleSize)
-	resp.Output = binary.BigEndian.Uint16(output)
-	resp.TableSize = binary.BigEndian.Uint32(tableSize)
+	resp := &protocol.DescResponse{
+		SqType:    constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
+		StmtType:  binary.BigEndian.Uint16(headerBuf[2:4]),
+		StmtID:    binary.BigEndian.Uint16(headerBuf[4:6]),
+		ECost:     binary.BigEndian.Uint32(headerBuf[6:10]),
+		TupleSize: binary.BigEndian.Uint32(headerBuf[10:14]),
+		Output:    binary.BigEndian.Uint16(headerBuf[14:16]),
+		TableSize: binary.BigEndian.Uint32(headerBuf[16:20]),
+	}
 
 	if resp.Output > 0 {
 		data, err := getPrintFields(conn, resp.Output, resp.TableSize)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("describe response: failed to get print fields: %w", err)
 		}
 		resp.Fields = data
 	}
-	if resp.StmtType == constants.SQ_INSERT {
-		_, err = NewInsertDoneResp().DecodeMsg(conn)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return
+	return resp, nil
 }
 
 func getPrintFields(conn internal.Transport, fieldCnt uint16, nameTotal uint32) ([]protocol.DescFieldInfo, error) {
-	var offsetArr []uint32
-	resField := []protocol.DescFieldInfo{}
-	var prvOffset uint32 = 0
+	if fieldCnt == 0 {
+		return []protocol.DescFieldInfo{}, nil
+	}
+	// 计算字段描述数据总长度: 每个字段包含 fieldIdx(4) + fieldOffset(4) + fieldType(2) + fieldLen(4) = 14字节
+	fieldsDescLen := int(fieldCnt) * 14
+	fieldsDescBuf, err := conn.ReadN(fieldsDescLen)
+	if err != nil {
+		return nil, fmt.Errorf("describe response: failed to read fields description: %w", err)
+	}
+	resField := make([]protocol.DescFieldInfo, fieldCnt)
 	for i := 0; i < int(fieldCnt); i++ {
-		fieldIdx, err := conn.ReadN(4)
-		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read field index: %w", err)
-		}
-		fieldOffset, err := conn.ReadN(4)
-		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read field offset: %w", err)
-		}
-		fieldType, err := conn.ReadN(2)
-		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read field type: %w", err)
-		}
-		fieldLen, err := conn.ReadN(4)
-		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read field len: %w", err)
-		}
-		resField = append(resField, protocol.DescFieldInfo{
-			Idx:    binary.BigEndian.Uint32(fieldIdx),
-			Offset: binary.BigEndian.Uint32(fieldOffset),
-			Type:   binary.BigEndian.Uint16(fieldType),
-			Len:    binary.BigEndian.Uint32(fieldLen),
+		offset := i * 14
+		resField[i] = protocol.DescFieldInfo{
+			Idx:    binary.BigEndian.Uint32(fieldsDescBuf[offset : offset+4]),
+			Offset: binary.BigEndian.Uint32(fieldsDescBuf[offset+4 : offset+8]),
+			Type:   binary.BigEndian.Uint16(fieldsDescBuf[offset+8 : offset+10]),
+			Len:    binary.BigEndian.Uint32(fieldsDescBuf[offset+10 : offset+14]),
 			Name:   "",
-		})
-		if i >= 1 {
-			fmt.Println(prvOffset, binary.BigEndian.Uint32(fieldIdx))
-			offsetArr = append(offsetArr, binary.BigEndian.Uint32(fieldIdx)-prvOffset)
-			prvOffset = binary.BigEndian.Uint32(fieldIdx)
 		}
 	}
-	offsetArr = append(offsetArr, nameTotal-prvOffset)
+
+	offsetArr := make([]uint32, fieldCnt)
+	if fieldCnt > 0 {
+		var prvOffset uint32 = 0
+		for i := 1; i < int(fieldCnt); i++ {
+			currentOffset := resField[i].Idx
+			offsetArr[i-1] = currentOffset - prvOffset
+			prvOffset = currentOffset
+		}
+		if fieldCnt > 0 { // 最后一个字段的名称长度
+			offsetArr[fieldCnt-1] = nameTotal - prvOffset
+		}
+	}
 	for k, v := range offsetArr {
-		fieldName, err := conn.ReadN(uint16(v))
+		fieldName, err := conn.ReadN(int(v))
 		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read field name: %w", err)
+			return nil, fmt.Errorf("describe response: failed to read field name at index %d: %w", k, err)
 		}
 		resField[k].Name = string(fieldName)
 	}
+
 	if nameTotal%2 != 0 {
-		conn.ReadN(1)
+		_, err := conn.ReadN(1)
+		if err != nil {
+			return nil, fmt.Errorf("describe response: failed to read padding byte: %w", err)
+		}
 	}
 	return resField, nil
 }

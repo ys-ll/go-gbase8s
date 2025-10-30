@@ -7,7 +7,7 @@ import (
 	"github.com/maktub/go-gbase8s/internal/constants"
 )
 
-var cursorName = "go_cursor_name_1"
+const cursorName = "go_cursor_name_1"
 
 type curnameMessage struct {
 	sqType constants.ProtocolType
@@ -23,7 +23,6 @@ func NewCurnameMsg() *curnameMessage {
 func (c *curnameMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
 	internal.WriteShort(&buf, uint16(c.sqType))
-	internal.WriteShort(&buf, uint16(len(cursorName)))
-	internal.WriteStrPadBlk(&buf, cursorName)
+	internal.WritePadLenBlkStr(&buf, cursorName)
 	return buf.Bytes()
 }

@@ -16,29 +16,18 @@ func NewInsertDoneResp() *insertDoneResponse {
 	return &insertDoneResponse{}
 }
 
-func (d *insertDoneResponse) DecodeMsg(conn internal.Transport) (resp *protocol.InsertDoneResponse, err error) {
-	resp = new(protocol.InsertDoneResponse)
-	sqType, err := conn.ReadN(2)
+func (d *insertDoneResponse) DecodeMsg(conn internal.Transport) (*protocol.InsertDoneResponse, error) {
+	// 一次性读取所有字段：sqType(2) + sid(2) + serialID(8) + refSerialID(8)
+	buf, err := conn.ReadN(20)
 	if err != nil {
-		return nil, fmt.Errorf("done resp: failed to read sqType: %w", err)
-	}
-	sid, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("done resp: failed to read warning sid: %w", err)
+		return nil, fmt.Errorf("insert done resp: failed to read data: %w", err)
 	}
 
-	serialID, err := conn.ReadN(8)
-	if err != nil {
-		return nil, fmt.Errorf("done resp: failed to read serial: %w", err)
+	resp := &protocol.InsertDoneResponse{
+		SqType:      constants.ProtocolType(binary.BigEndian.Uint16(buf[0:2])),
+		Sid:         binary.BigEndian.Uint16(buf[2:4]),
+		SerialID:    binary.BigEndian.Uint32(buf[4:12]),
+		RefSerialID: binary.BigEndian.Uint32(buf[12:20]),
 	}
-	refSerialID, err := conn.ReadN(8)
-	if err != nil {
-		return nil, fmt.Errorf("done resp: failed to read refserial: %w", err)
-	}
-
-	resp.SqType = constants.ProtocolType(binary.BigEndian.Uint16(sqType))
-	resp.Sid = binary.BigEndian.Uint16(sid)
-	resp.SerialID = binary.BigEndian.Uint32(serialID)
-	resp.RefSerialID = binary.BigEndian.Uint32(refSerialID)
-	return
+	return resp, nil
 }

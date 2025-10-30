@@ -186,7 +186,7 @@ func (c *Connection) WriteMessage(msg []byte) error {
 	return nil
 }
 
-func (c *Connection) ReadN(n uint16) ([]byte, error) {
+func (c *Connection) ReadN(n int) ([]byte, error) {
 	if c.cfg.ReadTimeout != 0 {
 		if err := c.conn.SetWriteDeadline(time.Now().Add(c.cfg.ReadTimeout)); err != nil {
 			return nil, fmt.Errorf("set read deadline: %w", err)

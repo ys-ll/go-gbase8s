@@ -8,29 +8,21 @@ import (
 )
 
 func (s *SL) DecodeResp(conn internal.Transport) (*SLResponse, error) {
-	len, err := conn.ReadN(2)
+	// 一次性读取所有字段 消息格式: len(2) + type(1) + attr(1) + option(2)
+	buf, err := conn.ReadN(6)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read SL message length: %w", err)
+		return nil, fmt.Errorf("sl decode: failed to read message header: %w", err)
 	}
-	stype, err := conn.ReadN(1)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read SL message type: %w", err)
+
+	msgType := buf[2]
+	if msgType != SLTYPE_CONACC {
+		return nil, fmt.Errorf("sl decode: unexpected message type: expected CONACC(%d), got (%d)", SLTYPE_CONACC, int(msgType))
 	}
-	if int(stype[0]) != SLTYPE_CONACC {
-		return nil, fmt.Errorf("unexpected SL message type: expected CONACC(%d), got (%d)", SLTYPE_CONACC, int(stype[0]))
+	resp := &SLResponse{
+		Len:    binary.BigEndian.Uint16(buf[0:2]),
+		Type:   msgType,
+		Attr:   buf[3],
+		Option: binary.BigEndian.Uint16(buf[4:6]),
 	}
-	attr, err := conn.ReadN(1)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read SL attributes: %w", err)
-	}
-	option, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read SL options: %w", err)
-	}
-	return &SLResponse{
-		Len:    binary.BigEndian.Uint16(len),
-		Type:   stype[0],
-		Attr:   attr[0],
-		Option: binary.BigEndian.Uint16(option),
-	}, nil
+	return resp, nil
 }

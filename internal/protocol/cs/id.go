@@ -9,19 +9,19 @@ import (
 
 type idMessage struct {
 	sqType constants.ProtocolType
-	statId uint16
+	stmtId uint16
 }
 
-func NewIdMsg(statId uint16) *idMessage {
+func NewIdMsg(stmtId uint16) *idMessage {
 	return &idMessage{
 		sqType: constants.SQ_ID,
-		statId: statId,
+		stmtId: stmtId,
 	}
 }
 
 func (i *idMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
 	internal.WriteShort(&buf, uint16(i.sqType))
-	internal.WriteShort(&buf, uint16(i.statId))
+	internal.WriteShort(&buf, uint16(i.stmtId))
 	return buf.Bytes()
 }

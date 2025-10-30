@@ -9,6 +9,9 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol"
 )
 
+// MaxFieldCount 最大字段数量限制，防止恶意数据导致内存溢出
+const MaxFieldCount = 10000
+
 type idescribeResponse struct {
 	sqType constants.ProtocolType
 }
@@ -19,37 +22,38 @@ func NewIdescribeResp() *idescribeResponse {
 	}
 }
 
-func (d *idescribeResponse) DecodeMsg(conn internal.Transport) (resp *protocol.IdescResponse, err error) {
-	resp = new(protocol.IdescResponse)
-	sqType, err := conn.ReadN(2)
+func (d *idescribeResponse) DecodeMsg(conn internal.Transport) (*protocol.IdescResponse, error) {
+	// 先读取头部信息：sqType(2) + fieldCnt(2)
+	headerBuf, err := conn.ReadN(4)
 	if err != nil {
-		return nil, fmt.Errorf("idescribe response: failed to read sqType: %w", err)
+		return nil, fmt.Errorf("idescribe response: failed to read header: %w", err)
 	}
-	fieldCnt, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("idescribe response: failed to read field count: %w", err)
+	fieldCnt := binary.BigEndian.Uint16(headerBuf[2:4])
+
+	if fieldCnt > MaxFieldCount {
+		return nil, fmt.Errorf("idescribe response: field count too large: %d", fieldCnt)
 	}
 
-	resp.SqType = constants.ProtocolType(binary.BigEndian.Uint16(sqType))
-	resp.FieldCnt = binary.BigEndian.Uint16(fieldCnt)
+	resp := &protocol.IdescResponse{
+		SqType:   constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
+		FieldCnt: fieldCnt,
+	}
 
 	if resp.FieldCnt > 0 {
-		resField := []protocol.IdescFieldInfo{}
-		for i := 0; i < int(resp.FieldCnt); i++ {
-			fieldType, err := conn.ReadN(2)
-			if err != nil {
-				return nil, fmt.Errorf("describe response: failed to read field type: %w", err)
-			}
-			fieldLength, err := conn.ReadN(4)
-			if err != nil {
-				return nil, fmt.Errorf("describe response: failed to read field len: %w", err)
-			}
-			resField = append(resField, protocol.IdescFieldInfo{
-				Length:  binary.BigEndian.Uint32(fieldLength),
-				SqlType: binary.BigEndian.Uint16(fieldType),
-			})
+		fieldsDataLen := int(resp.FieldCnt) * 6
+		fieldsBuf, err := conn.ReadN(fieldsDataLen)
+		if err != nil {
+			return nil, fmt.Errorf("idescribe response: failed to read fields data: %w", err)
 		}
-		resp.Fields = resField
+
+		resp.Fields = make([]protocol.IdescFieldInfo, resp.FieldCnt)
+		for i := 0; i < int(resp.FieldCnt); i++ {
+			offset := i * 6
+			resp.Fields[i] = protocol.IdescFieldInfo{
+				SqlType: binary.BigEndian.Uint16(fieldsBuf[offset : offset+2]),
+				Length:  binary.BigEndian.Uint32(fieldsBuf[offset+2 : offset+6]),
+			}
+		}
 	}
-	return
+	return resp, nil
 }

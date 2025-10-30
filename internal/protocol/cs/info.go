@@ -31,13 +31,8 @@ func (i *infoMessage) EncodeMsg() []byte {
 	internal.WriteShort(&buf, 12) //todo  临时写死
 	internal.WriteShort(&buf, 4)  //todo  临时写死
 	for k, v := range data {
-		payload, paylen := internal.PadStrToEvenBytes(k)
-		internal.WriteShort(&buf, paylen)
-		internal.WriteBytes(&buf, payload)
-
-		payload, paylen = internal.PadStrToEvenBytes(v)
-		internal.WriteShort(&buf, paylen)
-		internal.WriteBytes(&buf, payload)
+		internal.WritePadLenBlkStr(&buf, k)
+		internal.WritePadLenBlkStr(&buf, v)
 	}
 	internal.WriteShort(&buf, 0)
 	internal.WriteShort(&buf, 0)

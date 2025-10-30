@@ -10,9 +10,7 @@ type ndescribeMessage struct {
 }
 
 func NewNdescribeMsg() *ndescribeMessage {
-	return &ndescribeMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_NDESCRIBE},
-	}
+	return &ndescribeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_NDESCRIBE}}
 }
 
 type wantdoneMessage struct {
@@ -20,9 +18,7 @@ type wantdoneMessage struct {
 }
 
 func NewWantdoneMsg() *wantdoneMessage {
-	return &wantdoneMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_WANTDONE},
-	}
+	return &wantdoneMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_WANTDONE}}
 }
 
 type executeMessage struct {
@@ -30,9 +26,7 @@ type executeMessage struct {
 }
 
 func NewExecuteMsg() *executeMessage {
-	return &executeMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_EXECUTE},
-	}
+	return &executeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXECUTE}}
 }
 
 type releaseMessage struct {
@@ -40,9 +34,7 @@ type releaseMessage struct {
 }
 
 func NewReleaseMsg() *releaseMessage {
-	return &releaseMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_RELEASE},
-	}
+	return &releaseMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_RELEASE}}
 }
 
 type cidescribeMessage struct {
@@ -50,9 +42,7 @@ type cidescribeMessage struct {
 }
 
 func NewCidescribeMsg() *cidescribeMessage {
-	return &cidescribeMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_CIDESCRIBE},
-	}
+	return &cidescribeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CIDESCRIBE}}
 }
 
 type openMessage struct {
@@ -60,7 +50,5 @@ type openMessage struct {
 }
 
 func NewOpenMsg() *openMessage {
-	return &openMessage{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_OPEN},
-	}
+	return &openMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_OPEN}}
 }

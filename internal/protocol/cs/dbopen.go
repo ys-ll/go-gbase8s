@@ -7,6 +7,11 @@ import (
 	"github.com/maktub/go-gbase8s/internal/constants"
 )
 
+const (
+	EXCLUSIVE = iota
+	NOEXCLUSIVE
+)
+
 type dbOpenMessage struct {
 	sqType constants.ProtocolType
 	dbname string
@@ -21,10 +26,8 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 
 func (d *dbOpenMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	payload, paylen := internal.PadStrToEvenBytes(d.dbname)
 	internal.WriteShort(&buf, uint16(d.sqType))
-	internal.WriteShort(&buf, paylen)
-	internal.WriteBytes(&buf, payload)
-	internal.WriteShort(&buf, 0) // todo  0 EXCLUSIVE todo
+	internal.WritePadLenBlkStr(&buf, d.dbname)
+	internal.WriteShort(&buf, EXCLUSIVE) //todo 区别是什么
 	return buf.Bytes()
 }

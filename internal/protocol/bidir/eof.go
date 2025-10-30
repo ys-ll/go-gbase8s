@@ -14,18 +14,20 @@ type eof struct {
 }
 
 func NewEof() *eof {
-	return &eof{
-		BaseMessage: base.BaseMessage{SqType: constants.SQ_EOT},
-	}
+	return &eof{BaseMessage: base.BaseMessage{SQType: constants.SQ_EOT}}
 }
 
 func (e *eof) DecodeMsg(conn internal.Transport) error {
-	eof, err := conn.ReadN(2)
+	buf, err := conn.ReadN(2)
 	if err != nil {
-		return fmt.Errorf("failed to read eof marker: %w", err)
+		return fmt.Errorf("read eof marker: %w", err)
 	}
-	if got := binary.BigEndian.Uint16(eof); got != uint16(constants.SQ_EOT) {
-		return fmt.Errorf("unexpected eof marker: got %s, expected SQ_EOT", internal.GetSqTypeName(got))
+	got := binary.BigEndian.Uint16(buf)
+	expected := uint16(constants.SQ_EOT)
+	if got != expected {
+		return fmt.Errorf("unexpected eof marker: got %s(%d), expected %s(%d)",
+			internal.GetSqTypeName(got), got,
+			internal.GetSqTypeName(expected), expected)
 	}
 	return nil
 }

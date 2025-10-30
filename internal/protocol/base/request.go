@@ -8,11 +8,11 @@ import (
 )
 
 type BaseMessage struct {
-	SqType constants.ProtocolType
+	SQType constants.ProtocolType
 }
 
 func (b *BaseMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(b.SqType))
+	internal.WriteShort(&buf, uint16(b.SQType))
 	return buf.Bytes()
 }

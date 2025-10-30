@@ -8,65 +8,57 @@ import (
 )
 
 func (p *PF) getStrVal(conn internal.Transport) (str string, err error) {
-	strBytes, err := conn.ReadN(2)
+	lenBytes, err := conn.ReadN(2)
 	if err != nil {
-		return "", fmt.Errorf("getStrVal: failed to read string length: %w", err)
+		return "", fmt.Errorf("pf decode: failed to read string length: %w", err)
 	}
-	strLen := binary.BigEndian.Uint16(strBytes)
-	data, err := conn.ReadN(strLen)
+
+	strLen := binary.BigEndian.Uint16(lenBytes)
+	data, err := conn.ReadN(int(strLen))
 	if err != nil {
-		return "", fmt.Errorf("getStrVal: failed to read string data: %w", err)
+		return "", fmt.Errorf("pf decode: failed to read string data with length %d: %w", strLen, err)
 	}
-	str = string(data)
-	return
+	return string(data), nil
 }
 
 func (p *PF) DecodeResp(conn internal.Transport) (*PfResponse, error) {
 	respMsg := new(PfResponse)
 
-	assoc, err := conn.ReadN(2)
+	// 批量读取前3个字段: assoc(2) + ascBinary(2) + protLevel(4) = 8字节
+	headerBuf1, err := conn.ReadN(8)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read assoc: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read assoc/ascBinary/protLevel: %w", err)
 	}
-	ascBinary, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascBinary: %w", err)
-	}
-
-	protLevel, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read protLevel: %w", err)
-	}
+	respMsg.Assoc = binary.BigEndian.Uint16(headerBuf1[0:2])
+	respMsg.AscBinary = binary.BigEndian.Uint16(headerBuf1[2:4])
+	respMsg.ProtLevel = binary.BigEndian.Uint32(headerBuf1[4:8])
 	fltType, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read fltType: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read fltType: %w", err)
 	}
-	ascBparms, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascBparms: %w", err)
-	}
-	respMsg.Assoc = binary.BigEndian.Uint16(assoc)
-	respMsg.AscBinary = binary.BigEndian.Uint16(ascBinary)
-	respMsg.ProtLevel = binary.BigEndian.Uint32(protLevel)
 	respMsg.FltType = fltType
 
-	respMsg.AscBparms = binary.BigEndian.Uint16(ascBparms)
+	// 读取ascBparms字段---
+	ascBparmsBytes, err := conn.ReadN(2)
+	if err != nil {
+		return nil, fmt.Errorf("pf decode: failed to read ascBparms: %w", err)
+	}
+	respMsg.AscBparms = binary.BigEndian.Uint16(ascBparmsBytes)
 	applType, err := conn.ReadN(FixedBlk12)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read applType: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read applType: %w", err)
 	}
-
 	applVersion, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read applVersion: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read applVersion: %w", err)
 	}
 	applSerial, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read applSerial: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read applSerial: %w", err)
 	}
 	applName, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read applName: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read applName: %w", err)
 	}
 	respMsg.ApplID = applID{
 		Type:    string(applType),
@@ -74,182 +66,127 @@ func (p *PF) DecodeResp(conn internal.Transport) (*PfResponse, error) {
 		Serial:  applSerial,
 		Name:    applName,
 	}
+	// 批量读取能力字段: cap1(4) + cap2(4) + cap3(4) = 12字节
+	capBuf, err := conn.ReadN(12)
+	if err != nil {
+		return nil, fmt.Errorf("pf decode: failed to read capability fields: %w", err)
+	}
+	respMsg.Cap1 = binary.BigEndian.Uint32(capBuf[0:4])
+	respMsg.Cap2 = binary.BigEndian.Uint32(capBuf[4:8])
+	respMsg.Cap3 = binary.BigEndian.Uint32(capBuf[8:12])
 
-	cap1, err := conn.ReadN(4)
+	// 读取用户相关字段: uType(2) + uName(2) + uPwd(2) = 6字节 ---
+	userTypeBuf, err := conn.ReadN(6)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read cap1: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read user type fields: %w", err)
 	}
-	cap2, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read cap2: %w", err)
-	}
-	cap3, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read cap3: %w", err)
-	}
-	respMsg.Cap1 = binary.BigEndian.Uint32(cap1)
-	respMsg.Cap2 = binary.BigEndian.Uint32(cap2)
-	respMsg.Cap3 = binary.BigEndian.Uint32(cap3)
+	respMsg.UserType = binary.BigEndian.Uint16(userTypeBuf[0:2])
+	respMsg.UserID = binary.BigEndian.Uint16(userTypeBuf[2:4])
+	respMsg.UserPwd = binary.BigEndian.Uint16(userTypeBuf[4:6])
 
-	uType, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read uType: %w", err)
-	}
-	uName, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read uName: %w", err)
-	}
-	uPwd, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read uPwd: %w", err)
-	}
+	// 读取sqlProt固定长度字段 --
 	sqlProt, err := conn.ReadN(FixedBlk8)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read sqlProt: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read sqlProt: %w", err)
 	}
-	levsqlProt, err := conn.ReadN(4)
+	respMsg.Sqlprot = string(sqlProt)
+	levsqlProtBytes, err := conn.ReadN(4)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read levsqlProt: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read levsqlProt: %w", err)
 	}
+	respMsg.LevsqlProt = binary.BigEndian.Uint32(levsqlProtBytes)
 	netProt, err := conn.ReadN(FixedBlk8)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read netProt: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read netProt: %w", err)
 	}
-	levnetProt, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read levnetProt: %w", err)
-	}
-	respMsg.UserType = binary.BigEndian.Uint16(uType)
-	respMsg.UserID = binary.BigEndian.Uint16(uName)
-	respMsg.UserPwd = binary.BigEndian.Uint16(uPwd)
-	respMsg.Sqlprot = string(sqlProt)
-	respMsg.LevsqlProt = binary.BigEndian.Uint32(levsqlProt)
 	respMsg.NetProt = string(netProt)
-	respMsg.LevnetProt = binary.BigEndian.Uint32(levnetProt)
+	levnetProtBytes, err := conn.ReadN(4)
+	if err != nil {
+		return nil, fmt.Errorf("pf decode: failed to read levnetProt: %w", err)
+	}
+	respMsg.LevnetProt = binary.BigEndian.Uint32(levnetProtBytes)
 
-	ascInitResp, err := conn.ReadN(2)
+	// ASCINITRESP 初始化返回信息 批量读取初始化响应字段前部分: ascInitResp(2) + exception(FixedBlk6) + isqlcode(2) + dmfErr(2) + warnings(2) + numErrors(2) = 14字节
+	initRespBuf, err := conn.ReadN(14)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascInitResp: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read init response fields: %w", err)
 	}
-	exception, err := conn.ReadN(FixedBlk6)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read exception: %w", err)
-	}
-	isqlcode, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read isqlcode: %w", err)
-	}
-	dmfErr, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read dmfErr: %w", err)
-	}
-	warnings, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read warnings: %w", err)
-	}
-	numErrors, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read numErrors: %w", err)
-	}
-	numErr := binary.BigEndian.Uint16(numErrors)
+	respMsg.AscInitResp = binary.BigEndian.Uint16(initRespBuf[0:2])
+	numErr := binary.BigEndian.Uint16(initRespBuf[12:14])
 	if numErr != 0 {
-		return nil, fmt.Errorf("decodeAsfResponse: numErrors is not zero: %d", numErr)
+		return nil, fmt.Errorf("pf decode: server returned errors: %d", numErr)
 	}
-	respMsg.AscInitResp = binary.BigEndian.Uint16(ascInitResp)
 	respMsg.AscRespData = initResp{
-		Exception: string(exception),
-		Isqlcode:  binary.BigEndian.Uint16(isqlcode),
-		DmfErr:    binary.BigEndian.Uint16(dmfErr),
-		Warnings:  binary.BigEndian.Uint16(warnings),
+		Exception: string(initRespBuf[2:8]), // FixedBlk6
+		Isqlcode:  binary.BigEndian.Uint16(initRespBuf[8:10]),
+		DmfErr:    binary.BigEndian.Uint16(initRespBuf[10:12]),
+		Warnings:  binary.BigEndian.Uint16(initRespBuf[12:14]),
 		NumErrors: numErr,
 	}
 
-	ascPinfo, err := conn.ReadN(2)
+	// ASCPINFO 进程信息 批量读取pinfo相关字段: ascPinfo(2) + xassocID(4) + pid(4) + tid(4) = 14字节
+	pinfoHeaderBuf, err := conn.ReadN(14)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascPinfo: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read pinfo header fields: %w", err)
 	}
-	xassocID, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read xassocID: %w", err)
-	}
-	pid, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read pid: %w", err)
-	}
-
-	tid, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read tid: %w", err)
+	respMsg.AscPinfo = binary.BigEndian.Uint16(pinfoHeaderBuf[0:2])
+	respMsg.AscPinfoData = pinfoResp{
+		XassocID: binary.BigEndian.Uint32(pinfoHeaderBuf[2:6]),
+		Pid:      binary.BigEndian.Uint32(pinfoHeaderBuf[6:10]),
+		Tid:      binary.BigEndian.Uint32(pinfoHeaderBuf[10:14]),
 	}
 
+	// 读取pinfo字符串字段（变长字段）
 	nodename, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read nodename: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read nodename: %w", err)
 	}
+	respMsg.AscPinfoData.Nodename = nodename
+
 	ctty, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ctty: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read ctty: %w", err)
 	}
+	respMsg.AscPinfoData.Ctty = ctty
 
 	cwd, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read cwd: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read cwd: %w", err)
 	}
-	respMsg.AscPinfo = binary.BigEndian.Uint16(ascPinfo)
-	respMsg.AscPinfoData = pinfoResp{
-		XassocID: binary.BigEndian.Uint32(xassocID),
-		Pid:      binary.BigEndian.Uint32(pid),
-		Tid:      binary.BigEndian.Uint32(tid),
-		Nodename: string(nodename),
-		Ctty:     string(ctty),
-		Cwd:      string(cwd),
+	respMsg.AscPinfoData.Cwd = cwd
+
+	//ASCUMASK掩码信息 批量读取umask相关字段: ascUmask(2) + umaskLen(2) + umask(4) = 8字节
+	umaskBuf, err := conn.ReadN(8)
+	if err != nil {
+		return nil, fmt.Errorf("pf decode: failed to read umask fields: %w", err)
 	}
 
-	ascUmask, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascUmask: %w", err)
-	}
-	umaskLen, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read umaskLen: %w", err)
-	}
-	umask, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read umask: %w", err)
-	}
-	respMsg.AscUmask = binary.BigEndian.Uint16(ascUmask)
-	respMsg.UmaskLen = binary.BigEndian.Uint16(umaskLen)
-	respMsg.Umask = binary.BigEndian.Uint32(umask)
+	respMsg.AscUmask = binary.BigEndian.Uint16(umaskBuf[0:2])
+	respMsg.UmaskLen = binary.BigEndian.Uint16(umaskBuf[2:4])
+	respMsg.Umask = binary.BigEndian.Uint32(umaskBuf[4:8])
 
-	ascMisc60, err := conn.ReadN(2)
+	// ASCMISC_60 其他信息 批量读取misc60相关字段: ascMisc60(2) + proLen(2) + uid(4) + gid(4) = 12字节
+	miscBuf, err := conn.ReadN(12)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascMisc60: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read misc fields: %w", err)
 	}
-	proLen, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read proLen: %w", err)
-	}
-	uid, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read uid: %w", err)
-	}
-	gid, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read gid: %w", err)
-	}
+
+	respMsg.AscMisc60 = binary.BigEndian.Uint16(miscBuf[0:2])
+	respMsg.ProLen = binary.BigEndian.Uint16(miscBuf[2:4])
+	respMsg.Uid = binary.BigEndian.Uint32(miscBuf[4:8])
+	respMsg.Gid = binary.BigEndian.Uint32(miscBuf[8:12])
 	program, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read program: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read program: %w", err)
 	}
-	ascEof, err := conn.ReadN(2)
+	respMsg.Program = program
+
+	// ASCEOT结束 读取最后的ascEof字段: 2字节
+	eofBytes, err := conn.ReadN(2)
 	if err != nil {
-		return nil, fmt.Errorf("decodeAsfResponse: failed to read ascEof: %w", err)
+		return nil, fmt.Errorf("pf decode: failed to read ascEof: %w", err)
 	}
-	respMsg.AscMisc60 = binary.BigEndian.Uint16(ascMisc60)
-	respMsg.ProLen = binary.BigEndian.Uint16(proLen)
-	respMsg.Uid = binary.BigEndian.Uint32(uid)
-	respMsg.Gid = binary.BigEndian.Uint32(gid)
-	respMsg.Program = string(program)
-	respMsg.AscEof = binary.BigEndian.Uint16(ascEof)
+	respMsg.AscEof = binary.BigEndian.Uint16(eofBytes)
+
 	return respMsg, nil
 }

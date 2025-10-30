@@ -2,7 +2,7 @@ package bidir
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
@@ -23,23 +23,20 @@ func NewProtocols() *protocols {
 
 func (p *protocols) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	data := append(constants.SendProto, 0x00) // 默认9位 补0
 	internal.WriteShort(&buf, uint16(p.sqType))
-	internal.WriteShort(&buf, uint16(len(data)))
-	internal.WriteBytes(&buf, data)
+	internal.WritePadLenBlkStr(&buf, string(constants.SendProto))
 	return buf.Bytes()
 }
 
-func (p *protocols) DecodeMsg(conn internal.Transport) (data string, err error) {
+func (p *protocols) DecodeMsg(conn internal.Transport) (string, error) {
 	resp, err := p.DecodeStandResp(conn)
 	if err != nil {
-		return
+		return "", err
 	}
-
 	if resp.SqType != p.sqType {
-		err = errors.New("x")
-		return
+		return "", fmt.Errorf("unexpected sqType: got %s(%d), want %s(%d)",
+			internal.GetSqTypeName(uint16(resp.SqType)), resp.SqType,
+			internal.GetSqTypeName(uint16(p.sqType)), p.sqType)
 	}
-	data = resp.Data
-	return
+	return resp.Data, nil
 }

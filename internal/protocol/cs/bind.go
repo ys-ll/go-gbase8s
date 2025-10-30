@@ -9,22 +9,25 @@ import (
 )
 
 type bindMessage struct {
-	sqType    constants.ProtocolType
-	shCnt     uint16
-	fieldInfo []protocol.IdescFieldInfo
-	args      []any
+	sqType constants.ProtocolType
+	shCnt  uint16
+	field  []protocol.IdescFieldInfo
+	args   []any
 }
 
-func NewBindMsg(fieldInfo []protocol.IdescFieldInfo, args []any) *bindMessage {
+func NewBindMsg(field []protocol.IdescFieldInfo, args []any) *bindMessage {
 	return &bindMessage{
-		sqType:    constants.SQ_BIND,
-		shCnt:     uint16(len(args)),
-		fieldInfo: fieldInfo,
-		args:      args,
+		sqType: constants.SQ_BIND,
+		shCnt:  uint16(len(args)),
+		field:  field,
+		args:   args,
 	}
 }
 
 func (b *bindMessage) EncodeMsg() []byte {
+	if b.field == nil {
+		return nil
+	}
 	var buf bytes.Buffer
 	internal.WriteShort(&buf, uint16(b.sqType))
 	internal.WriteShort(&buf, uint16(b.shCnt))
@@ -37,19 +40,15 @@ func (b *bindMessage) EncodeMsg() []byte {
 // printvalues
 func (b *bindMessage) printvalues(buf *bytes.Buffer) error {
 	for i := 0; i < int(b.shCnt); i++ {
-		internal.WriteShort(buf, b.fieldInfo[i].SqlType)
+		internal.WriteShort(buf, b.field[i].SqlType)
 
 		internal.WriteShort(buf, uint16(0))
 		internal.WriteShort(buf, uint16(0))
 
-		switch b.fieldInfo[i].SqlType {
+		switch b.field[i].SqlType {
 		// case constants.SQL_VARCHAR:
-		case 13:
-			internal.WriteShort(buf, uint16(len(b.args[i].(string))))
-			internal.WriteStrPadBlk(buf, b.args[i].(string))
-		case 14:
-			internal.WriteShort(buf, uint16(len(b.args[i].(string))))
-			internal.WriteStrCStyle(buf, b.args[i].(string))
+		case 13, 14:
+			internal.WritePadLenBlkStr(buf, b.args[i].(string))
 		}
 	}
 	return nil

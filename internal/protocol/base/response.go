@@ -10,26 +10,30 @@ import (
 )
 
 type BaseResponse struct {
-	sqType constants.ProtocolType
+	SqType constants.ProtocolType
 }
 
-func (b *BaseResponse) DecodeStandResp(conn internal.Transport) (resp *protocol.StandardResponse, err error) {
-	resp = new(protocol.StandardResponse)
-	sqType, err := conn.ReadN(2)
+func (b *BaseResponse) DecodeStandResp(conn internal.Transport) (*protocol.StandardResponse, error) {
+	header, err := conn.ReadN(4)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read protocol type: %w", err)
+		return nil, fmt.Errorf("failed to read header (sqType + len): %w", err)
 	}
-	sqLens, err := conn.ReadN(2)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read data length: %w", err)
+	sqType := binary.BigEndian.Uint16(header[0:2])
+	strLen := binary.BigEndian.Uint16(header[2:4])
+
+	const maxRespLen = 10 * 1024 * 1024 // 10MB
+	if int(strLen) > maxRespLen {
+		return nil, fmt.Errorf("response length too large: %d", strLen)
 	}
-	strLen := binary.BigEndian.Uint16(sqLens)
-	data, err := conn.ReadN(strLen + 1)
+
+	data, err := conn.ReadN(int(strLen + 1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response data with length %d: %w", strLen+1, err)
 	}
-	resp.SqType = constants.ProtocolType(binary.BigEndian.Uint16(sqType))
-	resp.Len = strLen
-	resp.Data = string(data)
-	return
+	resp := &protocol.StandardResponse{
+		SqType: constants.ProtocolType(sqType),
+		Len:    strLen,
+		Data:   string(data),
+	}
+	return resp, nil
 }

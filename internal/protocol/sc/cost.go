@@ -16,23 +16,20 @@ func NewCostResp() *costResponse {
 	return &costResponse{}
 }
 
-func (c *costResponse) DecodeMsg(conn internal.Transport) (resp *protocol.CostResponse, err error) {
-	resp = new(protocol.CostResponse)
-	sqType, err := conn.ReadN(2)
+func (c *costResponse) DecodeMsg(conn internal.Transport) (*protocol.CostResponse, error) {
+	buf, err := conn.ReadN(10)
 	if err != nil {
-		return nil, fmt.Errorf("cost response: failed to read sqType: %w", err)
+		return nil, fmt.Errorf("cost response: failed to read sqType/rows/rowIO: %w", err)
 	}
 
-	rows, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("cost response: failed to read rows: %w", err)
+	sqType := binary.BigEndian.Uint16(buf[0:2])
+	rows := binary.BigEndian.Uint32(buf[2:6])
+	rowIO := binary.BigEndian.Uint32(buf[6:10])
+
+	resp := &protocol.CostResponse{
+		SqType: constants.ProtocolType(sqType),
+		Rows:   rows,
+		RowIO:  rowIO,
 	}
-	rowIO, err := conn.ReadN(4)
-	if err != nil {
-		return nil, fmt.Errorf("cost response: failed to read rowIO: %w", err)
-	}
-	resp.SqType = constants.ProtocolType(binary.BigEndian.Uint16(sqType))
-	resp.Rows = binary.BigEndian.Uint32(rows)
-	resp.RowIO = binary.BigEndian.Uint32(rowIO)
-	return
+	return resp, nil
 }
