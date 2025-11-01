@@ -13,6 +13,6 @@ type BaseMessage struct {
 
 func (b *BaseMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(b.SQType))
+	internal.WriteUShort(&buf, uint16(b.SQType))
 	return buf.Bytes()
 }

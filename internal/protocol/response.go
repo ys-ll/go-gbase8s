@@ -58,6 +58,13 @@ type DescResponse struct {
 	Fields    []DescFieldInfo
 }
 
+type TupleResponse struct {
+	SqType     constants.ProtocolType
+	WarnCode   uint16
+	TupleLen   uint32
+	FieldsData []byte
+}
+
 type DescFieldInfo struct {
 	Idx    uint32
 	Offset uint32

@@ -23,8 +23,8 @@ func NewPrepareMsg(bnum uint16, sql string) *prepareMessage {
 
 func (p *prepareMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, p.sqType)
-	internal.WriteShort(&buf, p.bindNum)
-	internal.WritePadLenBlkStr(&buf, p.sql)
+	internal.WriteUShort(&buf, p.sqType)
+	internal.WriteUShort(&buf, p.bindNum)
+	internal.WritePad4LenBlkStr(&buf, p.sql)
 	return buf.Bytes()
 }

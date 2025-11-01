@@ -5,9 +5,19 @@ type tx struct {
 }
 
 func (tx *tx) Commit() (err error) {
-	panic("not implemented") // TODO: Implement
+	if tx.conn == nil || tx.conn.closed.Load() {
+		return ErrInvalidConn
+	}
+	//err = tx.conn.exec("COMMIT")  // TODO: Implement
+	tx.conn = nil
+	return
 }
 
 func (tx *tx) Rollback() (err error) {
-	panic("not implemented") // TODO: Implement
+	if tx.conn == nil || tx.conn.closed.Load() {
+		return ErrInvalidConn
+	}
+	// err = tx.conn.exec("ROLLBACK")  // TODO: Implement
+	tx.conn = nil
+	return
 }

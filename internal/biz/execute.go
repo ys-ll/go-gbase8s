@@ -14,14 +14,14 @@ type Execute struct {
 }
 
 func (e *Execute) Handle(stmtID uint16) (*protocol.DoneResponse, error) {
-	return e.HandleBind(stmtID, nil, nil)
+	return e.HandleBind(stmtID, nil)
 }
 
-func (e *Execute) HandleBind(stmtID uint16, fieldInfo []protocol.IdescFieldInfo, args []any) (*protocol.DoneResponse, error) {
+func (e *Execute) HandleBind(stmtID uint16, args []any) (*protocol.DoneResponse, error) {
 	resp, err := NewPipeline(e.Conn).Execute(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
-			cs.NewBindMsg(fieldInfo, args), // bind 内部判断是否添加
+			cs.NewBindMsg(args), // bind 内部判断是否添加
 			cs.NewExecuteMsg(),
 			bidir.NewEof(),
 		),

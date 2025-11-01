@@ -10,12 +10,10 @@ type Result interface {
 
 type result struct {
 	affectedRow int64
-	// insertIds   uint64
-	insertId int64
+	insertId    int64
 }
 
 func (res *result) LastInsertId() (int64, error) {
-	// return res.insertIds[len(res.insertIds)-1], nil
 	return res.insertId, nil
 }
 

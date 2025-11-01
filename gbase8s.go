@@ -6,7 +6,7 @@ import (
 	"database/sql/driver"
 )
 
-var driverName = "gbase8s"
+const driverName = "gbase8s"
 
 type Gbase8sDriver struct{}
 
@@ -30,4 +30,9 @@ func (g Gbase8sDriver) Open(dsn string) (driver.Conn, error) {
 		return nil, err
 	}
 	return connector.Connect(context.Background())
+}
+
+func NewConnector(cfg *Config) (driver.Connector, error) {
+	cfg = cfg.Clone()
+	return newConnector(cfg), nil
 }

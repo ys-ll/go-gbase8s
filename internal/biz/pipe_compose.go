@@ -88,6 +88,16 @@ func expectDescribe() ResponseHandler {
 	}
 }
 
+func expectTuple() ResponseHandler {
+	return func(conn internal.Transport) (interface{}, error) {
+		resp, err := sc.NewTupleResp().DecodeMsg(conn)
+		if err != nil {
+			return nil, fmt.Errorf("fetch tuple read failed: %w", err)
+		}
+		return resp, err
+	}
+}
+
 func expectOptIndoneAndDoneCostEof() ResponseHandler {
 	return func(conn internal.Transport) (interface{}, error) {
 		result := make(map[string]interface{})

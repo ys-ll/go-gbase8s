@@ -106,13 +106,13 @@ func (p *PF) DecodeResp(conn internal.Transport) (*PfResponse, error) {
 	}
 	respMsg.LevnetProt = binary.BigEndian.Uint32(levnetProtBytes)
 
-	// ASCINITRESP 初始化返回信息 批量读取初始化响应字段前部分: ascInitResp(2) + exception(FixedBlk6) + isqlcode(2) + dmfErr(2) + warnings(2) + numErrors(2) = 14字节
-	initRespBuf, err := conn.ReadN(14)
+	// ASCINITRESP 初始化返回信息 批量读取初始化响应字段前部分: ascInitResp(2) + exception(FixedBlk6) + isqlcode(2) + dmfErr(2) + warnings(2) + numErrors(2) = 16字节
+	initRespBuf, err := conn.ReadN(16)
 	if err != nil {
 		return nil, fmt.Errorf("pf decode: failed to read init response fields: %w", err)
 	}
 	respMsg.AscInitResp = binary.BigEndian.Uint16(initRespBuf[0:2])
-	numErr := binary.BigEndian.Uint16(initRespBuf[12:14])
+	numErr := binary.BigEndian.Uint16(initRespBuf[14:16])
 	if numErr != 0 {
 		return nil, fmt.Errorf("pf decode: server returned errors: %d", numErr)
 	}

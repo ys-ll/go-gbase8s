@@ -10,80 +10,55 @@ import (
 )
 
 type stmt struct {
-	conn       *Connection
-	stmtType   uint16
-	stmtID     uint16
-	desc       *protocol.DescResponse
-	paramCount int
+	conn     *Connection
+	stmtType uint16
+	stmtID   uint16
+	desc     *protocol.DescResponse
+	paramNum int
 }
 
 func (stmt *stmt) Close() error {
+	if stmt.conn == nil || stmt.conn.closed.Load() {
+		return driver.ErrBadConn
+	}
+	// err := stmt.mc.writeCommandPacketUint32(comStmtClose, stmt.id) // TODO: Implement
+	stmt.conn = nil
+	stmt.desc = nil
+	//return err
 	return nil
-	panic("not implemented") // TODO: Implement
 }
 
 func (stmt *stmt) NumInput() int {
-	return stmt.paramCount
+	return stmt.paramNum
 }
 
-// func (stmt *stmt) CheckNamedValue(nv *driver.NamedValue) (err error) {
-// 	return nil
-// 	panic("not implemented") // TODO: Implement
-// }
+func (stmt *stmt) CheckNamedValue(nv *driver.NamedValue) (err error) {
+	return nil // may be extend
+}
 
 func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
-	if stmt.conn.closed.Load() {
-		return nil, driver.ErrBadConn
+	// prepare validate & params
+	parseParams, err := stmt.prepareBindArgs(args)
+	if err != nil {
+		return nil, err
 	}
-	if stmt.paramCount != len(args) {
-		return nil, errors.New("gbase8s: not eq args to execute statement")
-	}
-	if len(args) > 0 {
-		execInput := biz.ExecInput{
-			Conn: stmt.conn,
-		}
-		idescResp, err := execInput.Handle(stmt.stmtID)
-		if err != nil {
-			return nil, err
-		}
-		fieldInfo := idescResp.Fields
-		if len(fieldInfo) != len(args) {
-			return nil, errors.New("gbase8s: not eq args to execute statement")
-		}
-		parseParams := make([]any, len(args))
-		for i := 0; i < len(args); i++ {
-			parseParams[i] = args[i]
-		}
 
-		// Send command
-		exec := biz.Execute{
-			Conn: stmt.conn,
-		}
-		resp, err := exec.HandleBind(stmt.stmtID, idescResp.Fields, parseParams)
-		if err != nil {
+	exec := biz.Execute{Conn: stmt.conn}
+	var resp *protocol.DoneResponse
+	if parseParams != nil {
+		if resp, err = exec.HandleBind(stmt.stmtID, parseParams); err != nil {
 			return nil, err
 		}
-		result := result{
-			affectedRow: int64(resp.RowID),
-			insertId:    int64(resp.SerialID),
-		} //todo 这个获取的值不对
-		return &result, nil
 	} else {
-		// Send command
-		exec := biz.Execute{
-			Conn: stmt.conn,
-		}
-		resp, err := exec.Handle(stmt.stmtID)
-		if err != nil {
+		if resp, err = exec.Handle(stmt.stmtID); err != nil {
 			return nil, err
 		}
-		result := result{
-			affectedRow: int64(resp.RowID),
-			insertId:    int64(resp.SerialID),
-		} //todo 这个获取的值不对
-		return &result, nil
 	}
-
+	result := result{
+		affectedRow: int64(resp.RowID),
+		insertId:    int64(resp.SerialID),
+	} //todo 这个获取的值不对
+	return &result, nil
 }
 
 func (stmt *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
@@ -99,27 +74,7 @@ func (stmt *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (dr
 }
 
 func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
-	if stmt.conn.closed.Load() {
-		return nil, driver.ErrBadConn
-	}
-	// Send command
-	query := biz.Query{
-		Conn: stmt.conn,
-	}
-	err := query.Handle(stmt.stmtID)
-	if err != nil {
-		return nil, err
-	}
-
-	///rows.rs.columns, err = mc.readColumns(resLen)
-
-	rows := rows{
-		stmt: stmt,
-	}
-
-	return &rows, nil
-
-	panic("not implemented") // TODO: Implement
+	return stmt.query(args)
 }
 
 func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
@@ -132,79 +87,82 @@ func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (d
 		return nil, err
 	}
 
-	rows, err := stmt.Query(dargs)
+	rows, err := stmt.query(dargs)
 	if err != nil {
 		stmt.conn.finish()
 		return nil, err
 	}
-	// rows.finish = stmt.c.finish
+	rows.finish = stmt.conn.finish
 	return rows, err
 }
 
-type converter struct{}
+func (stmt *stmt) query(args []driver.Value) (*rows, error) {
+	// prepare validate & params
+	parseParams, err := stmt.prepareBindArgs(args)
+	if err != nil {
+		return nil, err
+	}
 
-func (c converter) ConvertValue(v any) (driver.Value, error) {
-	panic("not implemented") // TODO: Implement
+	query := biz.Query{Conn: stmt.conn}
+	if parseParams != nil {
+		if err = query.HandleBind(stmt.stmtID, parseParams); err != nil {
+			return nil, err
+		}
+	} else {
+		if err = query.Handle(stmt.stmtID); err != nil {
+			return nil, err
+		}
+	}
+	rows := &rows{
+		stmt: stmt,
+	}
+	return rows, nil
+
+	// todo 干什么 是否有用
+	// if resLen > 0 {
+	// 	rows.mc = mc
+	// 	rows.rs.columns, err = mc.readColumns(resLen)
+	// } else {
+	// 	rows.rs.done = true
+
+	// 	switch err := rows.NextResultSet(); err {
+	// 	case nil, io.EOF:
+	// 		return rows, nil
+	// 	default:
+	// 		return nil, err
+	// 	}
+	// }
+
+}
+
+// prepareBindArgs 验证连接与参数个数，并返回转换后的参数切片和 idesc 响应（如果有）
+func (stmt *stmt) prepareBindArgs(args []driver.Value) (parseParams []any, err error) {
+	if stmt.conn == nil || stmt.conn.closed.Load() {
+		err = driver.ErrBadConn
+		return
+	}
+	if stmt.paramNum != len(args) {
+		err = errors.New("gbase8s: params not eq args to statement")
+		return
+	}
+	if len(args) == 0 {
+		return nil, nil
+	}
+
+	parseParams = make([]any, len(args))
+	for i := 0; i < len(args); i++ {
+		parseParams[i] = args[i]
+	}
+	return parseParams, nil
 }
 
 func namedValueToValue(named []driver.NamedValue) ([]driver.Value, error) {
 	dargs := make([]driver.Value, len(named))
 	for n, param := range named {
 		if len(param.Name) > 0 {
-			// TODO: support the use of Named Parameters #561
 			return nil, errors.New("gbase8s: driver does not support the use of Named Parameters")
 		}
 		dargs[n] = param.Value
 	}
 	return dargs, nil
 }
-
-/*
-func (stmt *mysqlStmt) Exec(args []driver.Value) (driver.Result, error) {
-
-}
-
-
-
-func (stmt *mysqlStmt) query(args []driver.Value) (*binaryRows, error) {
-	if stmt.mc.closed.Load() {
-		return nil, driver.ErrBadConn
-	}
-	// Send command
-	err := stmt.writeExecutePacket(args)
-	if err != nil {
-		return nil, stmt.mc.markBadConn(err)
-	}
-
-	mc := stmt.mc
-
-	// Read Result
-	handleOk := stmt.mc.clearResult()
-	resLen, err := handleOk.readResultSetHeaderPacket()
-	if err != nil {
-		return nil, err
-	}
-
-	rows := new(binaryRows)
-
-	if resLen > 0 {
-		rows.mc = mc
-		rows.rs.columns, err = mc.readColumns(resLen)
-	} else {
-		rows.rs.done = true
-
-		switch err := rows.NextResultSet(); err {
-		case nil, io.EOF:
-			return rows, nil
-		default:
-			return nil, err
-		}
-	}
-
-	return rows, err
-}
-
-
-
-
-*/

@@ -21,8 +21,8 @@ func NewNfetchMsg() *nfetchMessage {
 
 func (n *nfetchMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(n.sqType))
-	internal.WriteInt(&buf, n.BufferSize)
-	internal.WriteShort(&buf, 0)
+	internal.WriteUShort(&buf, uint16(n.sqType))
+	internal.WriteUInt(&buf, n.BufferSize)
+	internal.WriteUShort(&buf, 0)
 	return buf.Bytes()
 }

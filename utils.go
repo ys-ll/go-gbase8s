@@ -1,7 +1,10 @@
 package gbase8s
 
 import (
+	"database/sql"
+	"database/sql/driver"
 	"fmt"
+	"sync/atomic"
 )
 
 func readBool(input string) (value bool, valid bool) {
@@ -49,4 +52,40 @@ func printHexDump(data []byte) {
 		}
 		fmt.Println()
 	}
+}
+
+func mapIsolationLevel(level driver.IsolationLevel) (string, error) {
+	switch sql.IsolationLevel(level) {
+	case sql.LevelRepeatableRead:
+		return "REPEATABLE READ", nil
+	case sql.LevelReadCommitted:
+		return "READ COMMITTED", nil
+	case sql.LevelReadUncommitted:
+		return "READ UNCOMMITTED", nil
+	case sql.LevelSerializable:
+		return "SERIALIZABLE", nil
+	default:
+		return "", fmt.Errorf("mysql: unsupported isolation level: %v", level)
+	}
+}
+
+type noCopy struct{}
+
+func (*noCopy) Lock()   {}
+func (*noCopy) Unlock() {}
+
+type atomicError struct {
+	_     noCopy
+	value atomic.Value
+}
+
+func (ae *atomicError) Set(value error) {
+	ae.value.Store(value)
+}
+
+func (ae *atomicError) Value() error {
+	if v := ae.value.Load(); v != nil {
+		return v.(error)
+	}
+	return nil
 }

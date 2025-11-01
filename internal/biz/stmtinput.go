@@ -9,12 +9,12 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
 )
 
-type ExecInput struct {
+type StmtInput struct {
 	Conn internal.Transport
 }
 
-func (e *ExecInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
-	resp, err := NewPipeline(e.Conn).Execute(
+func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
+	resp, err := NewPipeline(s.Conn).Execute(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
 			cs.NewCidescribeMsg(),
@@ -27,15 +27,15 @@ func (e *ExecInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("exec input: failed to execute pipeline: %w", err)
+		return nil, fmt.Errorf("stmt input: failed to execute pipeline: %w", err)
 	}
 
 	if len(resp) == 0 {
-		return nil, fmt.Errorf("exec input: empty response array")
+		return nil, fmt.Errorf("stmt input: empty response array")
 	}
 	idescResp, ok := resp[0].(*protocol.IdescResponse)
 	if !ok {
-		return nil, fmt.Errorf("exec input: unexpected response type, expected *protocol.IdescResponse")
+		return nil, fmt.Errorf("stmt input: unexpected response type, expected *protocol.IdescResponse")
 	}
 	return idescResp, nil
 }

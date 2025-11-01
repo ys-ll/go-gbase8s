@@ -28,12 +28,12 @@ func NewRetTypeMsg(data []protocol.DescFieldInfo) *retTypeMessage {
 
 func (r *retTypeMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(r.sqType))
-	internal.WriteShort(&buf, uint16(r.direction))
-	internal.WriteShort(&buf, uint16(len(r.data)))
+	internal.WriteUShort(&buf, uint16(r.sqType))
+	internal.WriteUShort(&buf, uint16(r.direction))
+	internal.WriteUShort(&buf, uint16(len(r.data)))
 	for _, v := range r.data {
-		internal.WriteShort(&buf, v.Type)
-		internal.WriteInt(&buf, v.Len)
+		internal.WriteUShort(&buf, v.Type)
+		internal.WriteUInt(&buf, v.Len)
 	}
 	return buf.Bytes()
 }

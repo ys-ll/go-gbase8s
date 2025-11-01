@@ -22,7 +22,7 @@ func NewCurnameMsg() *curnameMessage {
 
 func (c *curnameMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(c.sqType))
+	internal.WriteUShort(&buf, uint16(c.sqType))
 	internal.WritePadLenBlkStr(&buf, cursorName)
 	return buf.Bytes()
 }

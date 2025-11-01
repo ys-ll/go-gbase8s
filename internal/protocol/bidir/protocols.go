@@ -23,7 +23,7 @@ func NewProtocols() *protocols {
 
 func (p *protocols) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(p.sqType))
+	internal.WriteUShort(&buf, uint16(p.sqType))
 	internal.WritePadLenBlkStr(&buf, string(constants.SendProto))
 	return buf.Bytes()
 }

@@ -1,3 +1,9 @@
 package gbase8s
 
-const ()
+import "errors"
+
+var (
+	ErrInvalidConn = errors.New("invalid connection")
+
+	errBadConnNoWrite = errors.New("bad connection")
+)

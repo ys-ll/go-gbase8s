@@ -18,7 +18,7 @@ const (
 type Config struct {
 	User         string
 	Passwd       string
-	Addr         string //"127.0.0.1:9086" for "tcp" and "/tmp/mysql.sock" for "unix"
+	Addr         string //"127.0.0.1:9086" for "tcp"
 	DBName       string
 	Params       map[string]string
 	Timeout      time.Duration // Dial timeout
@@ -151,4 +151,86 @@ func parseParams(cfg *Config, params string) (err error) {
 		}
 	}
 	return
+}
+
+func (cfg *Config) Clone() *Config {
+	cp := *cfg
+	if len(cp.Params) > 0 {
+		cp.Params = make(map[string]string, len(cfg.Params))
+		for k, v := range cfg.Params {
+			cp.Params[k] = v
+		}
+	}
+
+	if cfg.Logger == nil {
+		cfg.Logger = defaultLogger
+	}
+	return &cp
+}
+
+// "gbase8s://gbasedbt:gbasedbt123@172.16.33.29:9089/g12?GBASEDBTSERVER=gbaseserver&GCI_FACTORY=4&PROTOCOL=onsoctcp&delimident=1&sqlmode=oracle"
+func (cfg *Config) FormatDSN() string {
+	var sb strings.Builder
+	sb.WriteString("gbase8s://")
+	// 用户信息
+	if cfg.User != "" {
+		sb.WriteString(cfg.User)
+		if cfg.Passwd != "" {
+			sb.WriteString(":")
+			sb.WriteString(cfg.Passwd)
+		}
+		sb.WriteString("@")
+	}
+
+	// 协议和地址
+	if cfg.Addr != "" {
+		sb.WriteString(cfg.Addr)
+	}
+
+	// 数据库名
+	sb.WriteString("/")
+	sb.WriteString(cfg.DBName)
+
+	params := make([]string, 0)
+
+	// 写入结构体显式字段
+	if cfg.Delimident {
+		params = append(params, "delimident=true")
+	}
+	if cfg.ParseTime {
+		params = append(params, "parseTime=true")
+	}
+
+	if len(cfg.Sqlmode) > 0 {
+		params = append(params, "sqlmode="+url.QueryEscape(cfg.Sqlmode))
+	}
+
+	if len(cfg.Protocol) > 0 {
+		params = append(params, "protocol="+url.QueryEscape(cfg.Protocol))
+	}
+
+	if len(cfg.GbasedbtServer) > 0 {
+		params = append(params, "gbasedbtServer="+url.QueryEscape(cfg.GbasedbtServer))
+	}
+
+	if cfg.Timeout > 0 {
+		params = append(params, "timeout="+cfg.Timeout.String())
+	}
+
+	if cfg.ReadTimeout > 0 {
+		params = append(params, "readTimeout="+cfg.ReadTimeout.String())
+	}
+
+	if cfg.WriteTimeout > 0 {
+		params = append(params, "writeTimeout="+cfg.WriteTimeout.String())
+	}
+	// 再写 Params（覆盖前面的）
+	for k, v := range cfg.Params {
+		params = append(params, fmt.Sprintf("%s=%s", k, v))
+	}
+	if len(params) > 0 {
+		sb.WriteString("?")
+		sb.WriteString(strings.Join(params, "&"))
+	}
+	return sb.String()
 }

@@ -26,6 +26,7 @@ type Connection struct {
 	watcher  chan<- context.Context
 	closech  chan struct{}
 	finished chan<- struct{}
+	canceled atomicError
 	closed   atomic.Bool // set when conn is closed, before closech is closed
 }
 
@@ -33,13 +34,103 @@ func newConnection(cfg *Config, connector *connector) (*Connection, error) {
 	c := &Connection{
 		cfg:       cfg,
 		connector: connector,
+		closech:   make(chan struct{}),
 	}
 	c.debug = os.Getenv("GBASE_DEBUG") == "1"
 	return c, nil
 }
 
+func (c *Connection) cleanup() {
+	if c.closed.Swap(true) {
+		return
+	}
+	close(c.closech)
+}
+
+func (c *Connection) cancel(err error) {
+	c.canceled.Set(err)
+	c.cleanup()
+}
+
+func (c *Connection) finish() {
+	if !c.watching || c.finished == nil {
+		return
+	}
+	select {
+	case c.finished <- struct{}{}:
+		c.watching = false
+	case <-c.closech:
+	}
+}
+
+func (c *Connection) startWatcher() {
+	watcher := make(chan context.Context, 1)
+	c.watcher = watcher
+	finished := make(chan struct{})
+	c.finished = finished
+	go func() {
+		for {
+			var ctx context.Context
+			select {
+			case ctx = <-watcher:
+			case <-c.closech:
+				return
+			}
+
+			select {
+			case <-ctx.Done():
+				c.cancel(ctx.Err())
+			case <-finished:
+			case <-c.closech:
+				return
+			}
+		}
+	}()
+}
+
+func (c *Connection) watchCancel(ctx context.Context) error {
+	if c.watching {
+		c.cleanup()
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if ctx.Done() == nil {
+		return nil
+	}
+	if c.watcher == nil {
+		return nil
+	}
+	c.watching = true
+	c.watcher <- ctx
+	return nil
+}
+
+func (c *Connection) markBadConn(err error) error {
+	if c == nil {
+		return err
+	}
+	if err != errBadConnNoWrite {
+		return err
+	}
+	return driver.ErrBadConn
+}
+
+func (c *Connection) error() error {
+	if c.closed.Load() {
+		if err := c.canceled.Value(); err != nil {
+			return err
+		}
+		return ErrInvalidConn
+	}
+	return nil
+}
+
 // Ping verifies the Connection is still alive
 func (c *Connection) Ping(ctx context.Context) error {
+	// todo
+	return nil
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
@@ -64,62 +155,16 @@ func (c *Connection) Ping(ctx context.Context) error {
 		return err
 	}
 	return nil
-
-	//panic("not implemented") // TODO: Implement
 }
 
-func (c *Connection) cleanup() {
-	if c.closed.Swap(true) {
-		return
+func (c *Connection) Close() (err error) {
+	if !c.closed.Load() {
+		// todo 关闭链接
+		// err = c.writeCommandPacket(comQuit)
 	}
-	// Makes cleanup idempotent
-	close(c.closech)
-}
 
-// func (c *Connection) cancel(err error) {
-// 	c.canceled.Set(err)
-// 	c.cleanup()
-// }
-
-// finish is called when the query has succeeded.
-func (c *Connection) finish() {
-	if !c.watching || c.finished == nil {
-		return
-	}
-	select {
-	case c.finished <- struct{}{}:
-		c.watching = false
-	case <-c.closech:
-	}
-}
-
-func (c *Connection) watchCancel(ctx context.Context) error {
-	// if mc.watching {
-	// 	// Reach here if canceled,
-	// 	// so the connection is already invalid
-	// 	mc.cleanup()
-	// 	return nil
-	// }
-	// // When ctx is already cancelled, don't watch it.
-	// if err := ctx.Err(); err != nil {
-	// 	return err
-	// }
-	// // When ctx is not cancellable, don't watch it.
-	// if ctx.Done() == nil {
-	// 	return nil
-	// }
-	// // When watcher is not alive, can't watch it.
-	// if mc.watcher == nil {
-	// 	return nil
-	// }
-
-	// mc.watching = true
-	// mc.watcher <- ctx
-	return nil
-}
-
-func (c *Connection) Close() error {
-	return c.conn.Close()
+	c.cleanup()
+	return
 }
 
 func (c *Connection) Prepare(query string) (driver.Stmt, error) {
@@ -136,11 +181,11 @@ func (c *Connection) Prepare(query string) (driver.Stmt, error) {
 	}
 
 	stmt := &stmt{
-		conn:       c,
-		stmtType:   resp.StmtType,
-		desc:       resp,
-		stmtID:     resp.StmtID,
-		paramCount: int(resp.BindNum),
+		conn:     c,
+		stmtType: resp.StmtType,
+		desc:     resp,
+		stmtID:   resp.StmtID,
+		paramNum: int(resp.BindNum),
 	}
 	return stmt, err
 }
@@ -166,11 +211,54 @@ func (c *Connection) PrepareContext(ctx context.Context, query string) (driver.S
 }
 
 func (c *Connection) Begin() (driver.Tx, error) {
-	panic("not implemented") // TODO: Implement
+	return c.begin(false)
 }
 
 func (c *Connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	panic("not implemented") // TODO: Implement
+	if c.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+
+	if err := c.watchCancel(ctx); err != nil {
+		return nil, err
+	}
+	defer c.finish()
+
+	// todo 设置事务隔离级别  //todo mapIsolationLevel 随便映射的
+	// if sql.IsolationLevel(opts.Isolation) != sql.LevelDefault {
+	// 	level, err := mapIsolationLevel(opts.Isolation)
+	// 	if err != nil {
+	// 		return nil, err
+	// 	}
+	// 	// todo 设置事务隔离级别
+	// 	err = c.exec("SET TRANSACTION ISOLATION LEVEL " + level)
+	// 	if err != nil {
+	// 		return nil, err
+	// 	}
+	// }
+
+	return c.begin(opts.ReadOnly)
+}
+
+func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
+	if c.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+	var q string //todo
+	if readOnly {
+		q = "START TRANSACTION READ ONLY"
+	} else {
+		q = "START TRANSACTION"
+	}
+
+	// err := c.exec(q) // todo start协议
+	var err error //todo
+	_ = q         //todo
+
+	if err == nil {
+		return &tx{c}, err
+	}
+	return nil, c.markBadConn(err)
 }
 
 func (c *Connection) Exec(query string, args []driver.Value) (driver.Result, error) {
@@ -191,12 +279,10 @@ func (c *Connection) QueryContext(ctx context.Context, query string, args []driv
 
 func (c *Connection) ResetSession(ctx context.Context) error {
 	return nil
-	panic("not implemented") // TODO: Implement
 }
 
 func (c *Connection) IsValid() bool {
 	return true
-	panic("not implemented") // TODO: Implement
 }
 
 var _ driver.SessionResetter = &Connection{}

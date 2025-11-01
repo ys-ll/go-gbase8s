@@ -26,8 +26,8 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 
 func (d *dbOpenMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteShort(&buf, uint16(d.sqType))
+	internal.WriteUShort(&buf, uint16(d.sqType))
 	internal.WritePadLenBlkStr(&buf, d.dbname)
-	internal.WriteShort(&buf, EXCLUSIVE) //todo 区别是什么
+	internal.WriteUShort(&buf, EXCLUSIVE) //todo 区别是什么
 	return buf.Bytes()
 }
