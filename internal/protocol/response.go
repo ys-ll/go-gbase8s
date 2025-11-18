@@ -18,6 +18,13 @@ type CostResponse struct {
 	RowIO  uint32
 }
 
+type XactstatResponse struct {
+	SqType   constants.ProtocolType
+	Event    uint16
+	NewLevel uint16
+	OldLevel uint16
+}
+
 type DoneResponse struct {
 	SqType      constants.ProtocolType
 	WarningCode uint16
@@ -66,11 +73,21 @@ type TupleResponse struct {
 }
 
 type DescFieldInfo struct {
-	Idx    uint32
-	Offset uint32
-	Type   uint16
-	Len    uint32
-	Name   string
+	Idx     uint32
+	Offset  uint32
+	Type    uint16
+	Len     uint32
+	ExtInfo DescExtInfo
+	Name    string
+}
+
+type DescExtInfo struct {
+	ExtID         uint32
+	OwnerName     string
+	ExtTypeName   string
+	PassByRefFlag uint16
+	Alignment     uint16
+	SourceType    uint32
 }
 
 type IdescResponse struct {

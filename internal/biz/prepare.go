@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type Prepare struct {
-	Conn internal.Transport
+	Conn util.Transport
 }
 
 func (p *Prepare) Handle(sql string) (*protocol.DescResponse, error) {

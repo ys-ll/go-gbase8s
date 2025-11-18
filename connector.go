@@ -25,11 +25,10 @@ func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
 		return nil, err
 	}
 
-	// Connect to Server  DialFunc
+	// Connect to Server
 	err = conn.connectWithContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-
 	return conn, nil
 }

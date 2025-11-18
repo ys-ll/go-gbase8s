@@ -37,6 +37,14 @@ func NewReleaseMsg() *releaseMessage {
 	return &releaseMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_RELEASE}}
 }
 
+type closeMessage struct {
+	base.BaseMessage
+}
+
+func NewCloseMsg() *closeMessage {
+	return &closeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CLOSE}}
+}
+
 type cidescribeMessage struct {
 	base.BaseMessage
 }
@@ -52,3 +60,20 @@ type openMessage struct {
 func NewOpenMsg() *openMessage {
 	return &openMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_OPEN}}
 }
+
+type beginMessage struct {
+	base.BaseMessage
+}
+
+func NewBeginMsg() *beginMessage {
+	return &beginMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_BEGIN}}
+}
+
+type cmmtworkMessage struct {
+	base.BaseMessage
+}
+
+func NewCmmtworkMsg() *cmmtworkMessage {
+	return &cmmtworkMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CMMTWORK}}
+}
+

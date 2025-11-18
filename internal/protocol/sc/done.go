@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type doneResponse struct {
@@ -16,7 +16,7 @@ func NewDoneResp() *doneResponse {
 	return &doneResponse{}
 }
 
-func (d *doneResponse) DecodeMsg(conn internal.Transport) (*protocol.DoneResponse, error) {
+func (d *doneResponse) DecodeMsg(conn util.Transport) (*protocol.DoneResponse, error) {
 	// 一次性读取所有字段：sqType(2) + warningCode(2) + rows(4) + rowid(4) + serial(4)
 	buf, err := conn.ReadN(16)
 	if err != nil {

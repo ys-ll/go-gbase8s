@@ -4,10 +4,10 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-func (p *PF) getStrVal(conn internal.Transport) (str string, err error) {
+func (p *PF) getStrVal(conn util.Transport) (str string, err error) {
 	lenBytes, err := conn.ReadN(2)
 	if err != nil {
 		return "", fmt.Errorf("pf decode: failed to read string length: %w", err)
@@ -21,7 +21,7 @@ func (p *PF) getStrVal(conn internal.Transport) (str string, err error) {
 	return string(data), nil
 }
 
-func (p *PF) DecodeResp(conn internal.Transport) (*PfResponse, error) {
+func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	respMsg := new(PfResponse)
 
 	// 批量读取前3个字段: assoc(2) + ascBinary(2) + protLevel(4) = 8字节

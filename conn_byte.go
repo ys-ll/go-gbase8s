@@ -12,52 +12,52 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol/asf"
 )
 
+// Dial → SetDeadline → InitIO → Auth → Handshake → ClearDeadline → Return
 func (c *Connection) connectWithContext(ctx context.Context) error {
-	// 1. 超时控制（统一使用 context）
-	dctx := ctx
-	var cancel context.CancelFunc
+	// 1. timeout (逻辑不变)
 	if c.cfg.Timeout > 0 {
-		dctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
-	} else {
-		dctx, cancel = context.WithCancel(ctx)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
+		defer cancel()
 	}
-	defer cancel()
 
-	// 2. 建立网络连接
+	// 2. dial
 	conn, err := (&net.Dialer{
 		KeepAlive: 30 * time.Second,
-	}).DialContext(dctx, "tcp", c.cfg.Addr)
+	}).DialContext(ctx, "tcp", c.cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("connect to %s failed: %w", c.cfg.Addr, err)
 	}
-
-	// 3. 资源清理保障
-	// Call startWatcher for context support (From Go 1.8)
-	c.startWatcher()
-	if err := c.watchCancel(dctx); err != nil {
-		c.cleanup()
-		return err
-	}
-	defer c.finish()
-
-	// success := false
-	// defer func() {
-	// 	if !success {
-	// 		conn.Close()
-	// 	}
-	// }()
 
 	if c.debug {
 		conn = &LoggingConn{Conn: conn}
 	}
 
-	// 4. 初始化 I/O
+	// 3. ensure close on fail
+	success := false
+	defer func() {
+		if !success {
+			conn.Close()
+		}
+	}()
+
+	if deadline, ok := ctx.Deadline(); ok {
+		// 这样 authenticate 和 handshake 里的 Read/Write 就会受这个时间控制
+		conn.SetDeadline(deadline)
+		defer func() {
+			if success {
+				conn.SetDeadline(time.Time{}) // 清除超时设置，恢复正常长连接状态
+			}
+		}()
+	}
+
+	// 4. init io
 	c.conn = conn
 	c.reader = bufio.NewReader(conn)
 	c.writer = bufio.NewWriter(conn)
 
-	// 5. 认证与初始化
-	asf := biz.ASF{
+	// 5. do handshake
+	asfHandler := biz.ASF{
 		Conn: c,
 		PF: asf.PF{
 			Name:    c.cfg.User,
@@ -67,7 +67,7 @@ func (c *Connection) connectWithContext(ctx context.Context) error {
 			Params:  c.cfg.Params,
 		},
 	}
-	if err := asf.Handle(); err != nil {
+	if err := asfHandler.Handle(); err != nil {
 		return fmt.Errorf("authentication failed: %w", err)
 	}
 
@@ -76,11 +76,10 @@ func (c *Connection) connectWithContext(ctx context.Context) error {
 	}
 
 	if err = (&biz.DBOpen{Conn: c}).Handle(c.cfg.DBName); err != nil {
-		return fmt.Errorf("opendb failed: %w", err)
+		return fmt.Errorf("failed to open db %q: %w", c.cfg.DBName, err)
 	}
 
-	// 6. 标记成功，防止 defer 关闭
-	// success = true
+	success = true
 	return nil
 }
 
@@ -106,6 +105,8 @@ func (c *Connection) ReadN(n int) ([]byte, error) {
 	if n <= 0 {
 		return []byte{}, nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.cfg.ReadTimeout != 0 {
 		if err := c.conn.SetReadDeadline(time.Now().Add(c.cfg.ReadTimeout)); err != nil {
 			return nil, fmt.Errorf("set read deadline: %w", err)
@@ -122,6 +123,8 @@ func (c *Connection) ReadFull(buf []byte) error {
 	if len(buf) == 0 {
 		return nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.cfg.ReadTimeout != 0 {
 		if err := c.conn.SetReadDeadline(time.Now().Add(c.cfg.ReadTimeout)); err != nil {
 			return fmt.Errorf("set read deadline: %w", err)
@@ -133,14 +136,20 @@ func (c *Connection) ReadFull(buf []byte) error {
 	return nil
 }
 
-func (c *Connection) PeekN(n uint16) ([]byte, error) {
+func (c *Connection) PeekN(n int) ([]byte, error) {
 	if n == 0 {
 		return []byte{}, nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.cfg.ReadTimeout != 0 {
 		if err := c.conn.SetReadDeadline(time.Now().Add(c.cfg.ReadTimeout)); err != nil {
 			return nil, fmt.Errorf("set read deadline: %w", err)
 		}
 	}
-	return c.reader.Peek(int(n))
+	data, err := c.reader.Peek(n)
+	if err != nil {
+		return nil, fmt.Errorf("peek %d bytes: %w", n, err)
+	}
+	return data, nil
 }

@@ -3,8 +3,8 @@ package base
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type BaseMessage struct {
@@ -13,6 +13,6 @@ type BaseMessage struct {
 
 func (b *BaseMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(b.SQType))
+	util.WriteUShort(&buf, uint16(b.SQType))
 	return buf.Bytes()
 }

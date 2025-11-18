@@ -166,3 +166,18 @@ const (
 	SQ_PUTLINE                    // 发送行
 	SQ_MAXNUM                     // 最大编号
 )
+
+func GetSqName(data []byte) string {
+	if data == nil {
+		return "INCOMPLETE SQTYPE"
+	}
+	if len(data) < 2 {
+		return "INVALID DATA"
+	}
+	return GetSqTypeName(uint16(data[0])<<8 | uint16(data[1]))
+}
+
+func GetSqTypeName(t uint16) string {
+	pt := ProtocolType(t)
+	return pt.String()
+}

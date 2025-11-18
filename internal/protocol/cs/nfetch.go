@@ -3,8 +3,8 @@ package cs
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type nfetchMessage struct {
@@ -21,8 +21,8 @@ func NewNfetchMsg() *nfetchMessage {
 
 func (n *nfetchMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(n.sqType))
-	internal.WriteUInt(&buf, n.BufferSize)
-	internal.WriteUShort(&buf, 0)
+	util.WriteUShort(&buf, uint16(n.sqType))
+	util.WriteUInt(&buf, n.BufferSize)
+	util.WriteUShort(&buf, 0)
 	return buf.Bytes()
 }

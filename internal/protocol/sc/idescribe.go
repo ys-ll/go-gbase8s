@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 // MaxFieldCount 最大字段数量限制，防止恶意数据导致内存溢出
@@ -22,7 +22,7 @@ func NewIdescribeResp() *idescribeResponse {
 	}
 }
 
-func (d *idescribeResponse) DecodeMsg(conn internal.Transport) (*protocol.IdescResponse, error) {
+func (d *idescribeResponse) DecodeMsg(conn util.Transport) (*protocol.IdescResponse, error) {
 	// 先读取头部信息：sqType(2) + fieldCnt(2)
 	headerBuf, err := conn.ReadN(4)
 	if err != nil {

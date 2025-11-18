@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type errorResponse struct {
@@ -16,7 +16,7 @@ func NewErrorResp() *errorResponse {
 	return &errorResponse{}
 }
 
-func (d *errorResponse) DecodeMsg(conn internal.Transport) (*protocol.ErrorResponse, error) {
+func (d *errorResponse) DecodeMsg(conn util.Transport) (*protocol.ErrorResponse, error) {
 	// 先读取固定长度头部: sqType(2) + errCode(2) + ISAMCode(2) + offset(4) + errLen(2)
 	header, err := conn.ReadN(12)
 	if err != nil {

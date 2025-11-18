@@ -12,22 +12,19 @@ import (
 	"github.com/maktub/go-gbase8s/internal/biz"
 )
 
+var debugMode = os.Getenv("GBASE_DEBUG") == "1"
+
 type Connection struct {
 	cfg       *Config
 	conn      net.Conn
+	connector *connector
+	mu        sync.Mutex
 	reader    *bufio.Reader
 	writer    *bufio.Writer
 	debug     bool
-	connector *connector
-	mu        sync.Mutex // protect write operations
 
-	// for context support (Go 1.8+)
-	watching bool
-	watcher  chan<- context.Context
-	closech  chan struct{}
-	finished chan<- struct{}
-	canceled atomicError
-	closed   atomic.Bool // set when conn is closed, before closech is closed
+	closech chan struct{}
+	closed  atomic.Bool // set when conn is closed
 }
 
 func newConnection(cfg *Config, connector *connector) (*Connection, error) {
@@ -35,9 +32,16 @@ func newConnection(cfg *Config, connector *connector) (*Connection, error) {
 		cfg:       cfg,
 		connector: connector,
 		closech:   make(chan struct{}),
+		debug:     debugMode,
 	}
-	c.debug = os.Getenv("GBASE_DEBUG") == "1"
 	return c, nil
+}
+
+func (c *Connection) error() error {
+	if c.closed.Load() {
+		return ErrInvalidConn
+	}
+	return nil
 }
 
 func (c *Connection) cleanup() {
@@ -45,66 +49,12 @@ func (c *Connection) cleanup() {
 		return
 	}
 	close(c.closech)
-}
 
-func (c *Connection) cancel(err error) {
-	c.canceled.Set(err)
-	c.cleanup()
-}
-
-func (c *Connection) finish() {
-	if !c.watching || c.finished == nil {
-		return
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn != nil {
+		_ = c.conn.Close()
 	}
-	select {
-	case c.finished <- struct{}{}:
-		c.watching = false
-	case <-c.closech:
-	}
-}
-
-func (c *Connection) startWatcher() {
-	watcher := make(chan context.Context, 1)
-	c.watcher = watcher
-	finished := make(chan struct{})
-	c.finished = finished
-	go func() {
-		for {
-			var ctx context.Context
-			select {
-			case ctx = <-watcher:
-			case <-c.closech:
-				return
-			}
-
-			select {
-			case <-ctx.Done():
-				c.cancel(ctx.Err())
-			case <-finished:
-			case <-c.closech:
-				return
-			}
-		}
-	}()
-}
-
-func (c *Connection) watchCancel(ctx context.Context) error {
-	if c.watching {
-		c.cleanup()
-		return nil
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if ctx.Done() == nil {
-		return nil
-	}
-	if c.watcher == nil {
-		return nil
-	}
-	c.watching = true
-	c.watcher <- ctx
-	return nil
 }
 
 func (c *Connection) markBadConn(err error) error {
@@ -117,16 +67,6 @@ func (c *Connection) markBadConn(err error) error {
 	return driver.ErrBadConn
 }
 
-func (c *Connection) error() error {
-	if c.closed.Load() {
-		if err := c.canceled.Value(); err != nil {
-			return err
-		}
-		return ErrInvalidConn
-	}
-	return nil
-}
-
 // Ping verifies the Connection is still alive
 func (c *Connection) Ping(ctx context.Context) error {
 	// todo
@@ -135,36 +75,21 @@ func (c *Connection) Ping(ctx context.Context) error {
 		return driver.ErrBadConn
 	}
 
-	// if err := c.watchCancel(ctx); err != nil {
-	// 	return
-	// }
-	// defer c.finish()
-
-	// handleOk := c.clearResult()
-	// if err := c.writeCommandPacket(comPing); err != nil {
-	// 	return err
-	// }
-
-	// return handleOk.readResultOK()
-
 	ping := biz.Ping{
 		Conn: c,
 	}
-	err := ping.Handle()
-	if err != nil {
-		return err
-	}
-	return nil
+	// 应该传入 ctx 给 Handle，让它能感知取消
+	return ping.Handle()
 }
 
 func (c *Connection) Close() (err error) {
-	if !c.closed.Load() {
-		// todo 关闭链接
-		// err = c.writeCommandPacket(comQuit)
+	if c.closed.Load() {
+		return nil
 	}
+	err = (&biz.Exits{Conn: c}).Handle() // 最后返回，下面还要继续清理
 
 	c.cleanup()
-	return
+	return err
 }
 
 func (c *Connection) Prepare(query string) (driver.Stmt, error) {
@@ -172,12 +97,9 @@ func (c *Connection) Prepare(query string) (driver.Stmt, error) {
 		return nil, driver.ErrBadConn
 	}
 
-	prepare := biz.Prepare{
-		Conn: c,
-	}
-	resp, err := prepare.Handle(query)
+	resp, err := (&biz.Prepare{Conn: c}).Handle(query)
 	if err != nil {
-		return nil, err
+		return nil, c.markBadConn(err)
 	}
 
 	stmt := &stmt{
@@ -187,27 +109,36 @@ func (c *Connection) Prepare(query string) (driver.Stmt, error) {
 		stmtID:   resp.StmtID,
 		paramNum: int(resp.BindNum),
 	}
-	return stmt, err
+	return stmt, nil
 }
 
 func (c *Connection) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	if err := c.watchCancel(ctx); err != nil {
-		return nil, err
+	if c.closed.Load() {
+		return nil, driver.ErrBadConn
 	}
 
-	stmt, err := c.Prepare(query)
-	c.finish()
-	if err != nil {
-		return nil, err
-	}
+	stmtCh := make(chan struct {
+		stmt driver.Stmt
+		err  error
+	}, 1)
+
+	go func() {
+		stmt, err := c.Prepare(query)
+		stmtCh <- struct {
+			stmt driver.Stmt
+			err  error
+		}{stmt, err}
+	}()
 
 	select {
-	default:
+	case res := <-stmtCh:
+		if res.err != nil {
+			return nil, res.err
+		}
+		return res.stmt, nil
 	case <-ctx.Done():
-		stmt.Close()
 		return nil, ctx.Err()
 	}
-	return stmt, nil
 }
 
 func (c *Connection) Begin() (driver.Tx, error) {
@@ -219,46 +150,47 @@ func (c *Connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 		return nil, driver.ErrBadConn
 	}
 
-	if err := c.watchCancel(ctx); err != nil {
-		return nil, err
+	// 设置事务隔离级别  是否支持 ？？？
+
+	txCh := make(chan struct {
+		tx  driver.Tx
+		err error
+	}, 1)
+
+	go func() {
+		tx, err := c.begin(opts.ReadOnly)
+		txCh <- struct {
+			tx  driver.Tx
+			err error
+		}{tx, err}
+	}()
+
+	select {
+	case res := <-txCh:
+		return res.tx, res.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	defer c.finish()
-
-	// todo 设置事务隔离级别  //todo mapIsolationLevel 随便映射的
-	// if sql.IsolationLevel(opts.Isolation) != sql.LevelDefault {
-	// 	level, err := mapIsolationLevel(opts.Isolation)
-	// 	if err != nil {
-	// 		return nil, err
-	// 	}
-	// 	// todo 设置事务隔离级别
-	// 	err = c.exec("SET TRANSACTION ISOLATION LEVEL " + level)
-	// 	if err != nil {
-	// 		return nil, err
-	// 	}
-	// }
-
-	return c.begin(opts.ReadOnly)
 }
 
 func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
-	var q string //todo
-	if readOnly {
-		q = "START TRANSACTION READ ONLY"
-	} else {
-		q = "START TRANSACTION"
-	}
 
-	// err := c.exec(q) // todo start协议
-	var err error //todo
-	_ = q         //todo
+	// var q string //todo 是否支持
+	// if readOnly {
+	// 	q = "START TRANSACTION READ ONLY"
+	// } else {
+	// 	q = "START TRANSACTION"
+	// }
+	// err := c.exec(q)
 
-	if err == nil {
-		return &tx{c}, err
+	err := (&biz.Begin{Conn: c}).Handle()
+	if err != nil {
+		return nil, c.markBadConn(err)
 	}
-	return nil, c.markBadConn(err)
+	return &tx{c}, nil
 }
 
 func (c *Connection) Exec(query string, args []driver.Value) (driver.Result, error) {

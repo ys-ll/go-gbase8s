@@ -1,6 +1,21 @@
 package constants
 
 import "unsafe"
+
+const (
+	LayoutDt9  = "20060102150405.999999999"
+	LayoutDt5  = "20060102150405.99999"
+	LayoutDate = "2006-01-02"
+
+	DecZero      = 0x80
+	DecFirstByte = 0x7F
+
+	IndicatorNull    = -1 // value  null
+	IndicatorNotNull = 0  //value not null
+
+	Precision0 = 0
+)
+
 // 定义所有可能的数据库类型
 const (
 	SQLCHAR     = 0
@@ -51,6 +66,9 @@ const (
 	SQL_ORA_AA = 61
 	SQL_ORA_VA = 62
 
+	SQLVCHAR2  = 63
+	SQLNVCHAR2 = 64
+
 	SQLMAXTYPES   = 63
 	SQLLABEL      = SQLINT
 	SQLTYPE       = 0xFF   // 类型掩码
@@ -68,6 +86,7 @@ const (
 
 // 各种数据类型的大小
 const (
+	SIZBOOL      = 1
 	SIZCHAR      = 1
 	SIZSMINT     = 2
 	SIZINT       = 4
@@ -86,16 +105,16 @@ const (
 	SIZSERIAL8   = SIZINT8
 	SIZBIGINT    = 8
 	SIZBIGSERIAL = 8
-	
-	SIZCOLL      = unsafe.Sizeof(struct{}{}) // todo ifx_collection_t 的大小
-	SIZESET      = SIZCOLL
-	SIZMULTISET  = SIZCOLL
-	SIZLIST      = SIZCOLL
-	SIZROW       = SIZCOLL
-	SIZORA_NT    = SIZCOLL
-	SIZORA_AA    = SIZCOLL
-	SIZORA_VA    = SIZCOLL
-	SIZQREF      = unsafe.Sizeof(struct{}{}) // todo ifx_ref_t 的大小
+
+	SIZCOLL     = unsafe.Sizeof(struct{}{}) // todo ifx_collection_t 的大小
+	SIZESET     = SIZCOLL
+	SIZMULTISET = SIZCOLL
+	SIZLIST     = SIZCOLL
+	SIZROW      = SIZCOLL
+	SIZORA_NT   = SIZCOLL
+	SIZORA_AA   = SIZCOLL
+	SIZORA_VA   = SIZCOLL
+	SIZQREF     = unsafe.Sizeof(struct{}{}) // todo ifx_ref_t 的大小
 )
 
 // 获取类型掩码
@@ -109,4 +128,43 @@ func MASKNOFLAGS(t int) int {
 }
 func ISSQLTYPE(t int) bool {
 	return MASKNONULL(t) >= SQLCHAR && MASKNONULL(t) < SQLMAXTYPES
+}
+
+func IsSimpleType(t int) bool {
+	if t == SQLVCHAR2 || t == SQLNVCHAR2 {
+		return true
+	}
+	base := t & SQLTYPE
+	simple := base <= SQLSERIAL8 ||
+		base == SQLREFSER8 ||
+		base == SQLBIGINT ||
+		base == SQLBIGSERIAL
+
+	distinct := (t & SQLDISTINCT) != 0
+
+	return simple && !distinct
+}
+
+func IsUdtType(t int) bool {
+	return MASKNONULL(t)>>1 == 20
+}
+
+func UdtConv(t int, extId uint32) (sqtype int) {
+	if IsUdtType(t) {
+		switch extId {
+		case 1:
+			sqtype = SQLLVARCHAR
+		case 3:
+			sqtype = SQLIMPEXP
+		case 4:
+			sqtype = SQLIMPEXPBIN
+		case 5:
+			sqtype = SQLBOOL
+		default:
+			sqtype = SQLUDTFIXED
+		}
+	} else {
+		sqtype = t
+	}
+	return
 }

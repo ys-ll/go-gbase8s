@@ -3,8 +3,8 @@ package cs
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const cursorName = "go_cursor_name_1"
@@ -22,7 +22,7 @@ func NewCurnameMsg() *curnameMessage {
 
 func (c *curnameMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(c.sqType))
-	internal.WritePadLenBlkStr(&buf, cursorName)
+	util.WriteUShort(&buf, uint16(c.sqType))
+	util.WritePadLenBlkStr(&buf, cursorName)
 	return buf.Bytes()
 }

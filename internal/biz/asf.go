@@ -3,12 +3,12 @@ package biz
 import (
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/protocol/asf"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type ASF struct {
-	Conn internal.Transport
+	Conn util.Transport
 	asf.PF
 }
 

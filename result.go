@@ -1,13 +1,5 @@
 package gbase8s
 
-import "database/sql/driver"
-
-type Result interface {
-	driver.Result
-	AllRowsAffected() []int64
-	AllLastInsertIds() []int64
-}
-
 type result struct {
 	affectedRow int64
 	insertId    int64

@@ -3,8 +3,8 @@ package cs
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type idMessage struct {
@@ -21,7 +21,7 @@ func NewIdMsg(stmtId uint16) *idMessage {
 
 func (i *idMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(i.sqType))
-	internal.WriteUShort(&buf, uint16(i.stmtId))
+	util.WriteUShort(&buf, uint16(i.sqType))
+	util.WriteUShort(&buf, uint16(i.stmtId))
 	return buf.Bytes()
 }

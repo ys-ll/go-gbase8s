@@ -3,8 +3,8 @@ package cs
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const (
@@ -26,8 +26,8 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 
 func (d *dbOpenMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(d.sqType))
-	internal.WritePadLenBlkStr(&buf, d.dbname)
-	internal.WriteUShort(&buf, EXCLUSIVE) //todo 区别是什么
+	util.WriteUShort(&buf, uint16(d.sqType))
+	util.WritePadLenBlkStr(&buf, d.dbname)
+	util.WriteUShort(&buf, EXCLUSIVE) //todo 区别是什么
 	return buf.Bytes()
 }

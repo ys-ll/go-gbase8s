@@ -21,10 +21,11 @@ func (stmt *stmt) Close() error {
 	if stmt.conn == nil || stmt.conn.closed.Load() {
 		return driver.ErrBadConn
 	}
-	// err := stmt.mc.writeCommandPacketUint32(comStmtClose, stmt.id) // TODO: Implement
+	if err := (&biz.Release{Conn: stmt.conn}).Handle(stmt.stmtID); err != nil {
+		return err
+	}
 	stmt.conn = nil
 	stmt.desc = nil
-	//return err
 	return nil
 }
 
@@ -43,7 +44,7 @@ func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
 		return nil, err
 	}
 
-	exec := biz.Execute{Conn: stmt.conn}
+	exec := &biz.Execute{Conn: stmt.conn}
 	var resp *protocol.DoneResponse
 	if parseParams != nil {
 		if resp, err = exec.HandleBind(stmt.stmtID, parseParams); err != nil {
@@ -66,10 +67,6 @@ func (stmt *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (dr
 	if err != nil {
 		return nil, err
 	}
-	if err := stmt.conn.watchCancel(ctx); err != nil {
-		return nil, err
-	}
-	defer stmt.conn.finish()
 	return stmt.Exec(dargs)
 }
 
@@ -83,27 +80,20 @@ func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (d
 		return nil, err
 	}
 
-	if err := stmt.conn.watchCancel(ctx); err != nil {
-		return nil, err
-	}
-
 	rows, err := stmt.query(dargs)
 	if err != nil {
-		stmt.conn.finish()
 		return nil, err
 	}
-	rows.finish = stmt.conn.finish
 	return rows, err
 }
 
 func (stmt *stmt) query(args []driver.Value) (*rows, error) {
-	// prepare validate & params
 	parseParams, err := stmt.prepareBindArgs(args)
 	if err != nil {
 		return nil, err
 	}
 
-	query := biz.Query{Conn: stmt.conn}
+	query := &biz.Query{Conn: stmt.conn}
 	if parseParams != nil {
 		if err = query.HandleBind(stmt.stmtID, parseParams); err != nil {
 			return nil, err
@@ -117,22 +107,6 @@ func (stmt *stmt) query(args []driver.Value) (*rows, error) {
 		stmt: stmt,
 	}
 	return rows, nil
-
-	// todo 干什么 是否有用
-	// if resLen > 0 {
-	// 	rows.mc = mc
-	// 	rows.rs.columns, err = mc.readColumns(resLen)
-	// } else {
-	// 	rows.rs.done = true
-
-	// 	switch err := rows.NextResultSet(); err {
-	// 	case nil, io.EOF:
-	// 		return rows, nil
-	// 	default:
-	// 		return nil, err
-	// 	}
-	// }
-
 }
 
 // prepareBindArgs 验证连接与参数个数，并返回转换后的参数切片和 idesc 响应（如果有）

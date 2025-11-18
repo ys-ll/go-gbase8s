@@ -3,9 +3,9 @@ package cs
 import (
 	"bytes"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const (
@@ -28,12 +28,16 @@ func NewRetTypeMsg(data []protocol.DescFieldInfo) *retTypeMessage {
 
 func (r *retTypeMessage) EncodeMsg() []byte {
 	var buf bytes.Buffer
-	internal.WriteUShort(&buf, uint16(r.sqType))
-	internal.WriteUShort(&buf, uint16(r.direction))
-	internal.WriteUShort(&buf, uint16(len(r.data)))
+	util.WriteUShort(&buf, uint16(r.sqType))
+	util.WriteUShort(&buf, uint16(r.direction))
+	util.WriteUShort(&buf, uint16(len(r.data)))
 	for _, v := range r.data {
-		internal.WriteUShort(&buf, v.Type)
-		internal.WriteUInt(&buf, v.Len)
+		util.WriteUShort(&buf, uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID)))
+		if !constants.IsSimpleType(int(v.Type)) {
+			util.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName)
+			util.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName)
+		}
+		util.WriteUInt(&buf, v.Len)
 	}
 	return buf.Bytes()
 }

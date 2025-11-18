@@ -1,13 +1,13 @@
 package biz
 
 import (
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type Query struct {
-	Conn internal.Transport
+	Conn util.Transport
 }
 
 func (q *Query) Handle(stmtID uint16) error {

@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/maktub/go-gbase8s/internal"
+	"github.com/maktub/go-gbase8s/internal/constants"
 )
 
 type Logger interface {
@@ -39,7 +39,7 @@ func (lc *LoggingConn) Write(b []byte) (n int, err error) {
 	n, err = lc.Conn.Write(b)
 	if n > 0 {
 		now := time.Now().Format(timeFormat)
-		fmt.Printf("[TRACE][SEND][%s][%s] → %x\n", now, internal.GetSqName(b), b)
+		fmt.Printf("[TRACE][SEND][%s][%s] → %x\n", now, constants.GetSqName(b), b)
 		printHexDump(b)
 	}
 	return
@@ -50,7 +50,7 @@ func (lc *LoggingConn) Read(b []byte) (n int, err error) {
 	if n > 0 {
 		now := time.Now().Format(timeFormat)
 		received := b[:n]
-		fmt.Printf("[TRACE][RECV][%s][%s] ← %x\n", now, internal.GetSqName(b), received)
+		fmt.Printf("[TRACE][RECV][%s][%s] ← %x\n", now, constants.GetSqName(b), received)
 		printHexDump(received)
 	}
 	return

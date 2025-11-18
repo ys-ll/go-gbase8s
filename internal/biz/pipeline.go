@@ -4,20 +4,20 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/sc"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const DefaultBufferSize = 1024
 
 type Pipeline struct {
-	conn internal.Transport
+	conn util.Transport
 	buf  []byte
 }
 
-func NewPipeline(conn internal.Transport) *Pipeline {
+func NewPipeline(conn util.Transport) *Pipeline {
 	return &Pipeline{
 		conn: conn,
 		buf:  make([]byte, 0, DefaultBufferSize),

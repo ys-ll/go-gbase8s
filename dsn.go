@@ -37,9 +37,12 @@ type Config struct {
 
 func NewConfig() *Config {
 	cfg := &Config{
-		Sqlmode: defaultSqlmode,
-		Logger:  defaultLogger,
-		Params:  make(map[string]string),
+		Sqlmode:      defaultSqlmode,
+		Logger:       defaultLogger,
+		Params:       make(map[string]string),
+		Timeout:      6 * time.Second,
+		ReadTimeout:  3 * time.Second,
+		WriteTimeout: 3 * time.Second,
 	}
 	return cfg
 }
@@ -168,7 +171,7 @@ func (cfg *Config) Clone() *Config {
 	return &cp
 }
 
-// "gbase8s://gbasedbt:gbasedbt123@172.16.33.29:9089/g12?GBASEDBTSERVER=gbaseserver&GCI_FACTORY=4&PROTOCOL=onsoctcp&delimident=1&sqlmode=oracle"
+// "gbase8s://user:pwd@127.0.0.1:9086/testdb?gbasedbtServer=gbase8s&protocol=onsoctcp&delimident=1&sqlmode=oracle"
 func (cfg *Config) FormatDSN() string {
 	var sb strings.Builder
 	sb.WriteString("gbase8s://")

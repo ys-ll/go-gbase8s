@@ -2,14 +2,13 @@ package biz
 
 import (
 	"fmt"
-
-	"github.com/maktub/go-gbase8s/internal"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const pingMsg = "select 1 from dual"
 
 type Ping struct {
-	Conn internal.Transport
+	Conn util.Transport
 }
 
 func (p *Ping) Handle() error {

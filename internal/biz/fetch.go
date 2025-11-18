@@ -3,14 +3,14 @@ package biz
 import (
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type Fetch struct {
-	Conn internal.Transport
+	Conn util.Transport
 }
 
 func (f *Fetch) Handle(stmtID uint16, data []protocol.DescFieldInfo) ([]*protocol.TupleResponse, error) {

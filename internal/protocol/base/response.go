@@ -4,16 +4,16 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal"
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type BaseResponse struct {
 	SqType constants.ProtocolType
 }
 
-func (b *BaseResponse) DecodeStandResp(conn internal.Transport) (*protocol.StandardResponse, error) {
+func (b *BaseResponse) DecodeStandResp(conn util.Transport) (*protocol.StandardResponse, error) {
 	header, err := conn.ReadN(4)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read header (sqType + len): %w", err)
