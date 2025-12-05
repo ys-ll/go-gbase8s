@@ -2,7 +2,6 @@ package sc
 
 import (
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -20,7 +19,8 @@ func (d *errorResponse) DecodeMsg(conn util.Transport) (*protocol.ErrorResponse,
 	// 先读取固定长度头部: sqType(2) + errCode(2) + ISAMCode(2) + offset(4) + errLen(2)
 	header, err := conn.ReadN(12)
 	if err != nil {
-		return nil, fmt.Errorf("error resp: failed to read header: %w", err)
+		return nil, util.Wrap("decode_error", util.KindIO,
+			"failed to read error response header", err, false, nil)
 	}
 
 	errLen := binary.BigEndian.Uint16(header[10:12])
@@ -30,7 +30,10 @@ func (d *errorResponse) DecodeMsg(conn util.Transport) (*protocol.ErrorResponse,
 	}
 	errMsg, err := conn.ReadN(int(paddedLen))
 	if err != nil {
-		return nil, fmt.Errorf("error resp: failed to read error message (len=%d): %w", paddedLen, err)
+		return nil, util.Wrap("decode_error", util.KindIO,
+			"failed to read error message", err, false, map[string]interface{}{
+				"message_length": paddedLen,
+			})
 	}
 
 	resp := &protocol.ErrorResponse{

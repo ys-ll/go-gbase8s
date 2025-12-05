@@ -2,7 +2,6 @@ package sc
 
 import (
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -20,7 +19,8 @@ func (d *doneResponse) DecodeMsg(conn util.Transport) (*protocol.DoneResponse, e
 	// 一次性读取所有字段：sqType(2) + warningCode(2) + rows(4) + rowid(4) + serial(4)
 	buf, err := conn.ReadN(16)
 	if err != nil {
-		return nil, fmt.Errorf("done response: failed to read data: %w", err)
+		return nil, util.Wrap("decode_done", util.KindIO,
+			"failed to read done response data", err, false, nil)
 	}
 
 	resp := &protocol.DoneResponse{

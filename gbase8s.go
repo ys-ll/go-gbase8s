@@ -6,7 +6,7 @@ import (
 	"database/sql/driver"
 )
 
-const driverName = "gbase8s"
+const driverName = "gbase8snew" //todo
 
 type Gbase8sDriver struct{}
 

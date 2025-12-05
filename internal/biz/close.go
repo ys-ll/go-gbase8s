@@ -1,3 +1,4 @@
+// close.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type Close struct {
 }
 
 func (c *Close) Handle(stmtID uint16) error {
-	return NewPipeline(c.Conn).ExecuteSimple(
+	err := NewPipeline(c.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
 			cs.NewCloseMsg(),
@@ -21,4 +22,11 @@ func (c *Close) Handle(stmtID uint16) error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("close_handle", util.KindProtocol,
+			"failed to execute close statement", err, false, map[string]interface{}{
+				"stmt_id": stmtID,
+			})
+	}
+	return nil
 }

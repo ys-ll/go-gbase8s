@@ -2,7 +2,6 @@ package sc
 
 import (
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -19,7 +18,8 @@ func NewXactstatResp() *xactstatResponse {
 func (x *xactstatResponse) DecodeMsg(conn util.Transport) (*protocol.XactstatResponse, error) {
 	buf, err := conn.ReadN(8)
 	if err != nil {
-		return nil, fmt.Errorf("cost response: failed to read sqType/rows/rowIO: %w", err)
+		return nil, util.Wrap("decode_xactstat", util.KindIO,
+			"failed to read xactstat response data", err, false, nil)
 	}
 
 	sqType := binary.BigEndian.Uint16(buf[0:2])

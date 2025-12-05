@@ -2,7 +2,6 @@ package asf
 
 import (
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/util"
 )
@@ -10,13 +9,17 @@ import (
 func (p *PF) getStrVal(conn util.Transport) (str string, err error) {
 	lenBytes, err := conn.ReadN(2)
 	if err != nil {
-		return "", fmt.Errorf("pf decode: failed to read string length: %w", err)
+		return "", util.Wrap("pf_get_str_val", util.KindIO,
+			"failed to read string length", err, false, nil)
 	}
 
 	strLen := binary.BigEndian.Uint16(lenBytes)
 	data, err := conn.ReadN(int(strLen))
 	if err != nil {
-		return "", fmt.Errorf("pf decode: failed to read string data with length %d: %w", strLen, err)
+		return "", util.Wrap("pf_get_str_val", util.KindIO,
+			"failed to read string data", err, false, map[string]interface{}{
+				"expected_length": strLen,
+			})
 	}
 	return string(data), nil
 }
@@ -27,38 +30,45 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// 批量读取前3个字段: assoc(2) + ascBinary(2) + protLevel(4) = 8字节
 	headerBuf1, err := conn.ReadN(8)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read assoc/ascBinary/protLevel: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read assoc/ascBinary/protLevel", err, false, nil)
 	}
 	respMsg.Assoc = binary.BigEndian.Uint16(headerBuf1[0:2])
 	respMsg.AscBinary = binary.BigEndian.Uint16(headerBuf1[2:4])
 	respMsg.ProtLevel = binary.BigEndian.Uint32(headerBuf1[4:8])
 	fltType, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read fltType: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read fltType", err, false, nil)
 	}
 	respMsg.FltType = fltType
 
 	// 读取ascBparms字段---
 	ascBparmsBytes, err := conn.ReadN(2)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read ascBparms: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read ascBparms", err, false, nil)
 	}
 	respMsg.AscBparms = binary.BigEndian.Uint16(ascBparmsBytes)
 	applType, err := conn.ReadN(FixedBlk12)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read applType: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read applType", err, false, nil)
 	}
 	applVersion, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read applVersion: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read applVersion", err, false, nil)
 	}
 	applSerial, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read applSerial: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read applSerial", err, false, nil)
 	}
 	applName, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read applName: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read applName", err, false, nil)
 	}
 	respMsg.ApplID = applID{
 		Type:    string(applType),
@@ -69,7 +79,8 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// 批量读取能力字段: cap1(4) + cap2(4) + cap3(4) = 12字节
 	capBuf, err := conn.ReadN(12)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read capability fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read capability fields", err, false, nil)
 	}
 	respMsg.Cap1 = binary.BigEndian.Uint32(capBuf[0:4])
 	respMsg.Cap2 = binary.BigEndian.Uint32(capBuf[4:8])
@@ -78,7 +89,8 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// 读取用户相关字段: uType(2) + uName(2) + uPwd(2) = 6字节 ---
 	userTypeBuf, err := conn.ReadN(6)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read user type fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read user type fields", err, false, nil)
 	}
 	respMsg.UserType = binary.BigEndian.Uint16(userTypeBuf[0:2])
 	respMsg.UserID = binary.BigEndian.Uint16(userTypeBuf[2:4])
@@ -87,34 +99,40 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// 读取sqlProt固定长度字段 --
 	sqlProt, err := conn.ReadN(FixedBlk8)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read sqlProt: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read sqlProt", err, false, nil)
 	}
 	respMsg.Sqlprot = string(sqlProt)
 	levsqlProtBytes, err := conn.ReadN(4)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read levsqlProt: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read levsqlProt", err, false, nil)
 	}
 	respMsg.LevsqlProt = binary.BigEndian.Uint32(levsqlProtBytes)
 	netProt, err := conn.ReadN(FixedBlk8)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read netProt: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read netProt", err, false, nil)
 	}
 	respMsg.NetProt = string(netProt)
 	levnetProtBytes, err := conn.ReadN(4)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read levnetProt: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read levnetProt", err, false, nil)
 	}
 	respMsg.LevnetProt = binary.BigEndian.Uint32(levnetProtBytes)
 
 	// ASCINITRESP 初始化返回信息 批量读取初始化响应字段前部分: ascInitResp(2) + exception(FixedBlk6) + isqlcode(2) + dmfErr(2) + warnings(2) + numErrors(2) = 16字节
 	initRespBuf, err := conn.ReadN(16)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read init response fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read init response fields", err, false, nil)
 	}
 	respMsg.AscInitResp = binary.BigEndian.Uint16(initRespBuf[0:2])
 	numErr := binary.BigEndian.Uint16(initRespBuf[14:16])
 	if numErr != 0 {
-		return nil, fmt.Errorf("pf decode: server returned errors: %d", numErr)
+		return nil, util.Newf("pf_decode_resp", util.KindProtocol,
+			"server returned errors: %d", numErr)
 	}
 	respMsg.AscRespData = initResp{
 		Exception: string(initRespBuf[2:8]), // FixedBlk6
@@ -127,7 +145,8 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// ASCPINFO 进程信息 批量读取pinfo相关字段: ascPinfo(2) + xassocID(4) + pid(4) + tid(4) = 14字节
 	pinfoHeaderBuf, err := conn.ReadN(14)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read pinfo header fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read pinfo header fields", err, false, nil)
 	}
 	respMsg.AscPinfo = binary.BigEndian.Uint16(pinfoHeaderBuf[0:2])
 	respMsg.AscPinfoData = pinfoResp{
@@ -139,26 +158,30 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// 读取pinfo字符串字段（变长字段）
 	nodename, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read nodename: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read nodename", err, false, nil)
 	}
 	respMsg.AscPinfoData.Nodename = nodename
 
 	ctty, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read ctty: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read ctty", err, false, nil)
 	}
 	respMsg.AscPinfoData.Ctty = ctty
 
 	cwd, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read cwd: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read cwd", err, false, nil)
 	}
 	respMsg.AscPinfoData.Cwd = cwd
 
 	//ASCUMASK掩码信息 批量读取umask相关字段: ascUmask(2) + umaskLen(2) + umask(4) = 8字节
 	umaskBuf, err := conn.ReadN(8)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read umask fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read umask fields", err, false, nil)
 	}
 
 	respMsg.AscUmask = binary.BigEndian.Uint16(umaskBuf[0:2])
@@ -168,7 +191,8 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	// ASCMISC_60 其他信息 批量读取misc60相关字段: ascMisc60(2) + proLen(2) + uid(4) + gid(4) = 12字节
 	miscBuf, err := conn.ReadN(12)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read misc fields: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read misc fields", err, false, nil)
 	}
 
 	respMsg.AscMisc60 = binary.BigEndian.Uint16(miscBuf[0:2])
@@ -177,14 +201,16 @@ func (p *PF) DecodeResp(conn util.Transport) (*PfResponse, error) {
 	respMsg.Gid = binary.BigEndian.Uint32(miscBuf[8:12])
 	program, err := p.getStrVal(conn)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read program: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read program", err, false, nil)
 	}
 	respMsg.Program = program
 
 	// ASCEOT结束 读取最后的ascEof字段: 2字节
 	eofBytes, err := conn.ReadN(2)
 	if err != nil {
-		return nil, fmt.Errorf("pf decode: failed to read ascEof: %w", err)
+		return nil, util.Wrap("pf_decode_resp", util.KindIO,
+			"failed to read ascEof", err, false, nil)
 	}
 	respMsg.AscEof = binary.BigEndian.Uint16(eofBytes)
 

@@ -1,3 +1,4 @@
+// release.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type Release struct {
 }
 
 func (r *Release) Handle(stmtID uint16) error {
-	return NewPipeline(r.Conn).ExecuteSimple(
+	err := NewPipeline(r.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
 			cs.NewReleaseMsg(),
@@ -21,4 +22,11 @@ func (r *Release) Handle(stmtID uint16) error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("release_handle", util.KindProtocol,
+			"failed to execute release", err, false, map[string]interface{}{
+				"stmt_id": stmtID,
+			})
+	}
+	return nil
 }

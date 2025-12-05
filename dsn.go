@@ -1,7 +1,6 @@
 package gbase8s
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -50,12 +49,12 @@ func NewConfig() *Config {
 // ParseDSN parses the DSN string to a Config
 func ParseDSN(dsn string) (cfg *Config, err error) {
 	if dsn == "" {
-		return nil, errors.New("ParseDSN: empty DSN string")
+		return nil, fmt.Errorf("DSN string cannot be empty")
 	}
 	cfg = NewConfig()
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("ParseDSN: invalid DSN: %w", err)
+		return nil, fmt.Errorf("invalid DSN format: %w", err)
 	}
 
 	if u.User != nil {
@@ -67,7 +66,7 @@ func ParseDSN(dsn string) (cfg *Config, err error) {
 
 	host, port, err := net.SplitHostPort(u.Host)
 	if err != nil {
-		return nil, fmt.Errorf("ParseDSN: invalid host: %w", err)
+		return nil, fmt.Errorf("failed to host and port parameters: %w", err)
 	}
 	if port == "" {
 		port = defaultPort
@@ -80,7 +79,7 @@ func ParseDSN(dsn string) (cfg *Config, err error) {
 	// Parse query parameters
 	if u.RawQuery != "" {
 		if err := parseParams(cfg, u.RawQuery); err != nil {
-			return nil, fmt.Errorf("ParseDSN: %w", err)
+			return nil, fmt.Errorf("failed to parse DSN parameters: %w", err)
 		}
 	}
 	return
@@ -99,56 +98,56 @@ func parseParams(cfg *Config, params string) (err error) {
 		case "sqlmode":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for sqlmode: %v", err)
+				return fmt.Errorf("invalid URL encoding for sqlmode parameter '%s': %w", value, err)
 			}
 			cfg.Sqlmode = name
 		case "protocol":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for protocol: %v", err)
+				return fmt.Errorf("invalid URL encoding for protocol parameter '%s': %w", value, err)
 			}
 			cfg.Protocol = name
 		case "gbasedbtserver":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for gbasedbtServer: %v", err)
+				return fmt.Errorf("invalid URL encoding for gbasedbtserver parameter '%s': %w", value, err)
 			}
 			cfg.GbasedbtServer = name
 		case "delimident":
 			var isBool bool
 			cfg.Delimident, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("parseParams: invalid bool value for delimident: %s", value)
+				return fmt.Errorf("invalid boolean value for delimident parameter: %s (expected true/false/1/0)", value)
 			}
 		// time.Time parsing
 		case "parsetime":
 			var isBool bool
 			cfg.ParseTime, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("parseParams: invalid bool value for parseTime: %s", value)
+				return fmt.Errorf("invalid boolean value for parsetime parameter: %s (expected true/false/1/0)", value)
 			}
 		// Dial Timeout
 		case "timeout":
 			cfg.Timeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for timeout: %v", err)
+				return fmt.Errorf("invalid duration format for timeout parameter '%s': %w", value, err)
 			}
 		// I/O read Timeout
 		case "readtimeout":
 			cfg.ReadTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for readTimeout: %v", err)
+				return fmt.Errorf("invalid duration format for readtimeout parameter '%s': %w", value, err)
 			}
 		// I/O write Timeout
 		case "writetimeout":
 			cfg.WriteTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: invalid value for writeTimeout: %v", err)
+				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': %w", value, err)
 			}
 		default: // 保留原始 key
 			val, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("parseParams: failed to decode parameter '%s': %v", key, err)
+				return fmt.Errorf("invalid URL encoding for parameter '%s': %w", key, err)
 			}
 			cfg.Params[key] = val
 		}

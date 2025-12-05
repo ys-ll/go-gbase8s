@@ -1,3 +1,4 @@
+// handshake.go
 package biz
 
 import (
@@ -23,10 +24,11 @@ func (h *Handshake) Handle() error {
 		},
 	)
 	if err != nil {
-		return err
+		return util.Wrap("handshake_handle", util.KindProtocol,
+			"failed to execute protocols handshake", err, false, nil)
 	}
 
-	return NewPipeline(h.Conn).ExecuteSimple(
+	err = NewPipeline(h.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewInfoMsg(),
 			bidir.NewEof(),
@@ -35,4 +37,9 @@ func (h *Handshake) Handle() error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("handshake_handle", util.KindProtocol,
+			"failed to execute info handshake", err, false, nil)
+	}
+	return nil
 }

@@ -1,8 +1,7 @@
+// asf.go
 package biz
 
 import (
-	"fmt"
-
 	"github.com/maktub/go-gbase8s/internal/protocol/asf"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
@@ -16,7 +15,8 @@ func (a *ASF) Handle() error {
 	pf := &a.PF
 	msgPF, err := pf.EncodeReq()
 	if err != nil {
-		return fmt.Errorf("asf: failed to encode PF request: %w", err)
+		return util.Wrap("asf_handle", util.KindProtocol,
+			"failed to encode PF request", err, false, nil)
 	}
 
 	sl := &asf.SL{}
@@ -25,17 +25,20 @@ func (a *ASF) Handle() error {
 	msg := append(msgSL, msgPF...)
 	err = a.Conn.WriteMessage(msg)
 	if err != nil {
-		return fmt.Errorf("asf: failed to write message: %w", err)
+		return util.Wrap("asf_handle", util.KindIO,
+			"failed to write message", err, false, nil)
 	}
 
 	_, err = sl.DecodeResp(a.Conn)
 	if err != nil {
-		return fmt.Errorf("asf: failed to decode SL response: %w", err)
+		return util.Wrap("asf_handle", util.KindProtocol,
+			"failed to decode SL response", err, false, nil)
 	}
 
 	_, err = pf.DecodeResp(a.Conn)
 	if err != nil {
-		return fmt.Errorf("asf: failed to decode PF response: %w", err)
+		return util.Wrap("asf_handle", util.KindProtocol,
+			"failed to decode PF response", err, false, nil)
 	}
 	return nil
 }

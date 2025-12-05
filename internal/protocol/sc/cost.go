@@ -2,7 +2,6 @@ package sc
 
 import (
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -19,7 +18,8 @@ func NewCostResp() *costResponse {
 func (c *costResponse) DecodeMsg(conn util.Transport) (*protocol.CostResponse, error) {
 	buf, err := conn.ReadN(10)
 	if err != nil {
-		return nil, fmt.Errorf("cost response: failed to read sqType/rows/rowIO: %w", err)
+		return nil, util.Wrap("decode_insert_done", util.KindIO,
+			"failed to read insert done response data", err, false, nil)
 	}
 
 	sqType := binary.BigEndian.Uint16(buf[0:2])

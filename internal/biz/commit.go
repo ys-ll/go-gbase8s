@@ -1,3 +1,4 @@
+// commit.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type Commit struct {
 }
 
 func (c *Commit) Handle() error {
-	return NewPipeline(c.Conn).ExecuteSimple(
+	err := NewPipeline(c.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewCmmtworkMsg(),
 			bidir.NewEof(),
@@ -21,4 +22,9 @@ func (c *Commit) Handle() error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("commit_handle", util.KindProtocol,
+			"failed to execute commit transaction", err, false, nil)
+	}
+	return nil
 }

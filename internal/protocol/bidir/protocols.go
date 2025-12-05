@@ -2,7 +2,6 @@ package bidir
 
 import (
 	"bytes"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol/base"
@@ -21,20 +20,28 @@ func NewProtocols() *protocols {
 	}
 }
 
-func (p *protocols) EncodeMsg() []byte {
+func (p *protocols) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(p.sqType))
-	util.WritePadLenBlkStr(&buf, string(constants.SendProto))
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(p.sqType)); err != nil {
+		return nil, util.Wrap("encode_protocols", util.KindIO,
+			"failed to write protocol type", err, false, nil)
+	}
+	if err := util.WritePadLenBlkStr(&buf, string(constants.SendProto)); err != nil {
+		return nil, util.Wrap("encode_protocols", util.KindIO,
+			"failed to write protocol data", err, false, nil)
+	}
+	return buf.Bytes(), nil
 }
 
 func (p *protocols) DecodeMsg(conn util.Transport) (string, error) {
 	resp, err := p.DecodeStandResp(conn)
 	if err != nil {
-		return "", err
+		return "", util.Wrap("decode_protocols", util.KindProtocol,
+			"failed to decode standard response", err, false, nil)
 	}
 	if resp.SqType != p.sqType {
-		return "", fmt.Errorf("unexpected sqType: got %s(%d), want %s(%d)",
+		return "", util.Newf("decode_protocols", util.KindProtocol,
+			"unexpected sqType: got %s(%d), want %s(%d)",
 			constants.GetSqTypeName(uint16(resp.SqType)), resp.SqType,
 			constants.GetSqTypeName(uint16(p.sqType)), p.sqType)
 	}

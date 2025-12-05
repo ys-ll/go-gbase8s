@@ -1,8 +1,7 @@
+// stmtinput.go
 package biz
 
 import (
-	"fmt"
-
 	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
@@ -27,15 +26,20 @@ func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("stmt input: failed to execute pipeline: %w", err)
+		return nil, util.Wrap("stmt_input_handle", util.KindProtocol,
+			"failed to execute pipeline", err, false, map[string]interface{}{
+				"stmt_id": stmtID,
+			})
 	}
 
 	if len(resp) == 0 {
-		return nil, fmt.Errorf("stmt input: empty response array")
+		return nil, util.New("stmt_input_handle", util.KindProtocol,
+			"empty response array")
 	}
 	idescResp, ok := resp[0].(*protocol.IdescResponse)
 	if !ok {
-		return nil, fmt.Errorf("stmt input: unexpected response type, expected *protocol.IdescResponse")
+		return nil, util.Newf("stmt_input_handle", util.KindTypeMismatch,
+			"unexpected response type, expected *protocol.IdescResponse, got %T", resp[0])
 	}
 	return idescResp, nil
 }

@@ -20,9 +20,15 @@ func NewCurnameMsg() *curnameMessage {
 	}
 }
 
-func (c *curnameMessage) EncodeMsg() []byte {
+func (c *curnameMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(c.sqType))
-	util.WritePadLenBlkStr(&buf, cursorName)
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(c.sqType)); err != nil {
+		return nil, util.Wrap("encode_curname", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WritePadLenBlkStr(&buf, cursorName); err != nil {
+		return nil, util.Wrap("encode_curname", util.KindIO,
+			"failed to write cursor name", err, false, nil)
+	}
+	return buf.Bytes(), nil
 }

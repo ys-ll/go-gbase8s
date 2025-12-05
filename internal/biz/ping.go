@@ -1,7 +1,7 @@
+// ping.go
 package biz
 
 import (
-	"fmt"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -15,9 +15,10 @@ func (p *Ping) Handle() error {
 	prepare := Prepare{
 		Conn: p.Conn,
 	}
-	_, err := prepare.Handle(pingMsg)
+	_, _, err := prepare.Handle(pingMsg)
 	if err != nil {
-		return fmt.Errorf("ping write failed: %w", err)
+		return util.Wrap("ping_handle", util.KindProtocol,
+			"ping write failed", err, false, nil)
 	}
-	return err
+	return nil
 }

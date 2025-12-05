@@ -4,12 +4,18 @@ import (
 	"bufio"
 	"context"
 	"database/sql/driver"
+	"errors"
+	"fmt"
+	"log"
 	"net"
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/maktub/go-gbase8s/internal/biz"
+	"github.com/maktub/go-gbase8s/internal/protocol/asf"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 var debugMode = os.Getenv("GBASE_DEBUG") == "1"
@@ -61,8 +67,10 @@ func (c *Connection) markBadConn(err error) error {
 	if c == nil {
 		return err
 	}
-	if err != errBadConnNoWrite {
-		return err
+	var driverErr *util.DriverError // todo 判断有问题  什情况下重试 逻辑没有给出
+	if errors.As(err, &driverErr) && driverErr.Kind != util.KindTimeout {
+		log.Printf("[ERROR] Failed to %s; detail error is %+v", util.PublicError(err), err)
+		return util.PublicError(err)
 	}
 	return driver.ErrBadConn
 }
@@ -97,15 +105,15 @@ func (c *Connection) Prepare(query string) (driver.Stmt, error) {
 		return nil, driver.ErrBadConn
 	}
 
-	resp, err := (&biz.Prepare{Conn: c}).Handle(query)
+	resp, iresp, err := (&biz.Prepare{Conn: c}).Handle(query)
 	if err != nil {
 		return nil, c.markBadConn(err)
 	}
 
 	stmt := &stmt{
 		conn:     c,
-		stmtType: resp.StmtType,
 		desc:     resp,
+		idesc:    iresp,
 		stmtID:   resp.StmtID,
 		paramNum: int(resp.BindNum),
 	}
@@ -151,7 +159,6 @@ func (c *Connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 	}
 
 	// 设置事务隔离级别  是否支持 ？？？
-
 	txCh := make(chan struct {
 		tx  driver.Tx
 		err error
@@ -177,15 +184,7 @@ func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
-
-	// var q string //todo 是否支持
-	// if readOnly {
-	// 	q = "START TRANSACTION READ ONLY"
-	// } else {
-	// 	q = "START TRANSACTION"
-	// }
-	// err := c.exec(q)
-
+	_ = readOnly // 是否支持
 	err := (&biz.Begin{Conn: c}).Handle()
 	if err != nil {
 		return nil, c.markBadConn(err)
@@ -219,3 +218,77 @@ func (c *Connection) IsValid() bool {
 
 var _ driver.SessionResetter = &Connection{}
 var _ driver.Validator = &Connection{}
+
+// Dial → SetDeadline → InitIO → Auth → Handshake → ClearDeadline → Return
+func (c *Connection) connectWithContext(ctx context.Context) error {
+	// 1. timeout (逻辑不变)
+	if c.cfg.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
+		defer cancel()
+	}
+
+	// 2. dial
+	conn, err := (&net.Dialer{
+		KeepAlive: 30 * time.Second,
+	}).DialContext(ctx, "tcp", c.cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("failed to connect to database at %s: %w", c.cfg.Addr, err)
+	}
+
+	if c.debug {
+		conn = &LoggingConn{Conn: conn}
+	}
+
+	// 3. ensure close on fail
+	success := false
+	defer func() {
+		if !success {
+			conn.Close()
+		}
+	}()
+
+	if deadline, ok := ctx.Deadline(); ok {
+		// 这样 authenticate 和 handshake 里的 Read/Write 就会受这个时间控制
+		conn.SetDeadline(deadline)
+		defer func() {
+			if success {
+				conn.SetDeadline(time.Time{}) // 清除超时设置，恢复正常长连接状态
+			}
+		}()
+	}
+
+	// 4. init io
+	c.conn = conn
+	c.reader = bufio.NewReader(conn)
+	c.writer = bufio.NewWriter(conn)
+
+	// 5. do handshake
+	asfHandler := biz.ASF{
+		Conn: c,
+		PF: asf.PF{
+			Name:    c.cfg.User,
+			Pwd:     c.cfg.Passwd,
+			SrvName: c.cfg.GbasedbtServer,
+			DBName:  c.cfg.DBName,
+			Params:  c.cfg.Params,
+		},
+	}
+	if err := asfHandler.Handle(); err != nil {
+		log.Printf("[ERROR] Authentication failed for user %s at %s: %v", c.cfg.User, c.cfg.Addr, err)
+		return fmt.Errorf("authentication failed: %w", util.PublicError(err))
+	}
+
+	if err = (&biz.Handshake{Conn: c}).Handle(); err != nil {
+		log.Printf("[ERROR] Handshake failed at %s: %+v", c.cfg.Addr, err)
+		return fmt.Errorf("handshake failed: %w", util.PublicError(err))
+	}
+
+	if err = (&biz.DBOpen{Conn: c}).Handle(c.cfg.DBName); err != nil {
+		log.Printf("[ERROR] Failed to open database %q at %s: %v", c.cfg.DBName, c.cfg.Addr, err)
+		return fmt.Errorf("failed to open database %q: %w", c.cfg.DBName, util.PublicError(err))
+	}
+
+	success = true
+	return nil
+}

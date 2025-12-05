@@ -1,3 +1,4 @@
+// exit.go
 package biz
 
 import (
@@ -10,13 +11,17 @@ type Exits struct {
 }
 
 func (e *Exits) Handle() error {
-	return NewPipeline(e.Conn).ExecuteSimple(
+	err := NewPipeline(e.Conn).ExecuteSimple(
 		ComposeMessages(
 			bidir.NewExit(),
-			// bidir.NewEof(),
 		),
 		[]ResponseHandler{
 			expectExit(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("exit_handle", util.KindProtocol,
+			"failed to execute exit", err, false, nil)
+	}
+	return nil
 }

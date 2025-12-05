@@ -1,3 +1,4 @@
+// begin.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type Begin struct {
 }
 
 func (b *Begin) Handle() error {
-	return NewPipeline(b.Conn).ExecuteSimple(
+	err := NewPipeline(b.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewBeginMsg(),
 			bidir.NewEof(),
@@ -21,4 +22,9 @@ func (b *Begin) Handle() error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("begin_handle", util.KindProtocol,
+			"failed to execute begin transaction", err, false, nil)
+	}
+	return nil
 }

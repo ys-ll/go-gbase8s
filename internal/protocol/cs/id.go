@@ -19,9 +19,17 @@ func NewIdMsg(stmtId uint16) *idMessage {
 	}
 }
 
-func (i *idMessage) EncodeMsg() []byte {
+func (i *idMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(i.sqType))
-	util.WriteUShort(&buf, uint16(i.stmtId))
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(i.sqType)); err != nil {
+		return nil, util.Wrap("encode_id", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WriteUShort(&buf, uint16(i.stmtId)); err != nil {
+		return nil, util.Wrap("encode_id", util.KindIO,
+			"failed to write statement id", err, false, map[string]interface{}{
+				"stmt_id": i.stmtId,
+			})
+	}
+	return buf.Bytes(), nil
 }

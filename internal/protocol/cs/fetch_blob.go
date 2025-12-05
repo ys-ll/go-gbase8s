@@ -1,0 +1,33 @@
+package cs
+
+import (
+	"bytes"
+
+	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
+)
+
+type fetchBlobMessage struct {
+	sqType       constants.ProtocolType
+	headerBuffer []byte
+}
+
+func NewFetchBlobMsg(blobHeader []byte) *fetchBlobMessage {
+	return &fetchBlobMessage{
+		sqType:       constants.SQ_FETCHBLOB,
+		headerBuffer: blobHeader,
+	}
+}
+
+func (f *fetchBlobMessage) EncodeMsg() ([]byte, error) {
+	var buf bytes.Buffer
+	if err := util.WriteUShort(&buf, uint16(f.sqType)); err != nil {
+		return nil, util.Wrap("encode_fetch_blob", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if _, err := util.WriteBytes(&buf, f.headerBuffer); err != nil {
+		return nil, util.Wrap("encode_fetch_blob", util.KindIO,
+			"failed to write padding", err, false, nil)
+	}
+	return buf.Bytes(), nil
+}

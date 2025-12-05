@@ -1,8 +1,7 @@
+// fetch.go
 package biz
 
 import (
-	"fmt"
-
 	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
@@ -13,12 +12,12 @@ type Fetch struct {
 	Conn util.Transport
 }
 
-func (f *Fetch) Handle(stmtID uint16, data []protocol.DescFieldInfo) ([]*protocol.TupleResponse, error) {
+func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.TupleResponse, error) {
 	resp, err := NewPipeline(f.Conn).Execute(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
-			cs.NewRetTypeMsg(data),
-			cs.NewNfetchMsg(),
+			cs.NewRetTypeMsg(desc.Fields),
+			cs.NewNfetchMsg(desc.TupleSize),
 			bidir.NewEof(),
 		),
 
@@ -28,15 +27,20 @@ func (f *Fetch) Handle(stmtID uint16, data []protocol.DescFieldInfo) ([]*protoco
 		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("tuple: failed to execute pipeline: %w", err)
+		return nil, util.Wrap("fetch_handle", util.KindProtocol,
+			"failed to execute pipeline", err, false, map[string]interface{}{
+				"stmt_id": stmtID,
+			})
 	}
 
 	if len(resp) == 0 {
-		return nil, fmt.Errorf("tuple: empty response array")
+		return nil, util.New("fetch_handle", util.KindProtocol,
+			"empty response array")
 	}
 	tupleResp, ok := resp[0].([]*protocol.TupleResponse)
 	if !ok {
-		return nil, fmt.Errorf("tuple: unexpected response type, expected *protocol.TupleResponse")
+		return nil, util.New("fetch_handle", util.KindTypeMismatch,
+			"unexpected response type, expected []*protocol.TupleResponse")
 	}
 	return tupleResp, nil
 }

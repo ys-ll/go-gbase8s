@@ -19,9 +19,17 @@ func NewRbworkMsg() *rbworkMessage {
 	}
 }
 
-func (r *rbworkMessage) EncodeMsg() []byte {
+func (r *rbworkMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(r.sqType))
-	util.WriteUShort(&buf, uint16(r.savePoint))
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(r.sqType)); err != nil {
+		return nil, util.Wrap("encode_rbwork", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WriteUShort(&buf, uint16(r.savePoint)); err != nil {
+		return nil, util.Wrap("encode_rbwork", util.KindIO,
+			"failed to write save point", err, false, map[string]interface{}{
+				"save_point": r.savePoint,
+			})
+	}
+	return buf.Bytes(), nil
 }

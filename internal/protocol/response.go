@@ -49,8 +49,8 @@ type ErrorResponse struct {
 	ErrMsg   string
 }
 
-func (e *ErrorResponse) String() string {
-	return fmt.Sprintf("ErrorResponse{ErrCode: %d,  ErrMsg: %q}", e.ErrCode, e.ErrMsg)
+func (e *ErrorResponse) Error() string {
+	return fmt.Sprintf("database error code=%d, isam=%d, message=%q", e.ErrCode, e.ISAMCode, e.ErrMsg)
 }
 
 type DescResponse struct {
@@ -93,10 +93,11 @@ type DescExtInfo struct {
 type IdescResponse struct {
 	SqType   constants.ProtocolType
 	FieldCnt uint16
-	Fields   []IdescFieldInfo
+	Fields   []IdescField
 }
 
-type IdescFieldInfo struct {
+type IdescField struct {
 	SqlType uint16
 	Length  uint32
+	ExtInfo DescExtInfo
 }

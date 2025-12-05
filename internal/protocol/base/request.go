@@ -11,8 +11,13 @@ type BaseMessage struct {
 	SQType constants.ProtocolType
 }
 
-func (b *BaseMessage) EncodeMsg() []byte {
+func (b *BaseMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(b.SQType))
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(b.SQType)); err != nil {
+		return nil, util.Wrap("encode_base_message", util.KindIO,
+			"failed to write message type", err, false, map[string]interface{}{
+				"sq_type": b.SQType,
+			})
+	}
+	return buf.Bytes(), nil
 }

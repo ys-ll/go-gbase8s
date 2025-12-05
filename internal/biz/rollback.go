@@ -1,3 +1,4 @@
+// rollback.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type Rollback struct {
 }
 
 func (r *Rollback) Handle() error {
-	return NewPipeline(r.Conn).ExecuteSimple(
+	err := NewPipeline(r.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewRbworkMsg(),
 			bidir.NewEof(),
@@ -21,4 +22,9 @@ func (r *Rollback) Handle() error {
 			expectEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("rollback_handle", util.KindProtocol,
+			"failed to execute rollback", err, false, nil)
+	}
+	return nil
 }

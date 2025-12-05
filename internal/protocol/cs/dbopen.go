@@ -24,10 +24,21 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 	}
 }
 
-func (d *dbOpenMessage) EncodeMsg() []byte {
+func (d *dbOpenMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(d.sqType))
-	util.WritePadLenBlkStr(&buf, d.dbname)
-	util.WriteUShort(&buf, EXCLUSIVE) //todo 区别是什么
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(d.sqType)); err != nil {
+		return nil, util.Wrap("encode_dbopen", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WritePadLenBlkStr(&buf, d.dbname); err != nil {
+		return nil, util.Wrap("encode_dbopen", util.KindIO,
+			"failed to write database name", err, false, map[string]interface{}{
+				"dbname": d.dbname,
+			})
+	}
+	if err := util.WriteUShort(&buf, EXCLUSIVE); err != nil { //todo 区别是什么
+		return nil, util.Wrap("encode_dbopen", util.KindIO,
+			"failed to write exclusive flag", err, false, nil)
+	}
+	return buf.Bytes(), nil
 }

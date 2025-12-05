@@ -1,8 +1,8 @@
+// tuple.go
 package sc
 
 import (
 	"encoding/binary"
-	"fmt"
 	"io"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
@@ -25,7 +25,8 @@ func (t *tupleResponse) DecodeMsgx(conn util.Transport) ([]*protocol.TupleRespon
 	for {
 		sqTypeBytes, err := conn.PeekN(2)
 		if err != nil {
-			return nil, fmt.Errorf("failed to peek protocol type: %w", err)
+			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
+				"failed to peek protocol type", err, false, nil)
 		}
 		sqtype := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
 		if sqtype != constants.SQ_TUPLE {
@@ -34,7 +35,8 @@ func (t *tupleResponse) DecodeMsgx(conn util.Transport) ([]*protocol.TupleRespon
 
 		headerBuf, err := conn.ReadN(8)
 		if err != nil {
-			return nil, fmt.Errorf("tuple response: failed to read header: %w", err)
+			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
+				"failed to read tuple header", err, false, nil)
 		}
 		resp := &protocol.TupleResponse{
 			SqType:   constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
@@ -48,7 +50,10 @@ func (t *tupleResponse) DecodeMsgx(conn util.Transport) ([]*protocol.TupleRespon
 		}
 		fieldsData, err := conn.ReadN(int(paddedLen))
 		if err != nil {
-			return nil, fmt.Errorf("describe response: failed to read fields description: %w", err)
+			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
+				"failed to read fields data", err, false, map[string]interface{}{
+					"expected_length": paddedLen,
+				})
 		}
 		resp.FieldsData = fieldsData[:resp.TupleLen]
 		data = append(data, resp)
@@ -65,7 +70,8 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) ([]*protocol.TupleRespons
 			if err == io.EOF {
 				break // 正常结束
 			}
-			return nil, fmt.Errorf("failed to peek protocol type: %w", err)
+			return nil, util.Wrap("decode_tuple", util.KindIO,
+				"failed to peek protocol type", err, false, nil)
 		}
 
 		sqtype := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
@@ -76,7 +82,8 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) ([]*protocol.TupleRespons
 		// 读取 header
 		headerBuf, err := readFully(conn, 8)
 		if err != nil {
-			return nil, fmt.Errorf("tuple response: failed to read header: %w", err)
+			return nil, util.Wrap("decode_tuple", util.KindIO,
+				"failed to read tuple header", err, false, nil)
 		}
 
 		resp := &protocol.TupleResponse{
@@ -88,7 +95,8 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) ([]*protocol.TupleRespons
 		// 检查长度是否合理，防止内存爆炸
 		const maxTupleLen = 100 * 1024 * 1024 // 100MB 上限
 		if resp.TupleLen > maxTupleLen {
-			return nil, fmt.Errorf("tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
+			return nil, util.Newf("decode_tuple", util.KindInternal,
+				"tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
 		}
 
 		paddedLen := resp.TupleLen
@@ -99,7 +107,10 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) ([]*protocol.TupleRespons
 		// 关键：确保完整读取
 		fieldsData, err := readFully(conn, int(paddedLen))
 		if err != nil {
-			return nil, fmt.Errorf("failed to read fields data (need %d bytes): %w", paddedLen, err)
+			return nil, util.Wrap("decode_tuple", util.KindIO,
+				"failed to read fields data", err, false, map[string]interface{}{
+					"expected_length": paddedLen,
+				})
 		}
 
 		resp.FieldsData = fieldsData[:resp.TupleLen]
@@ -121,10 +132,15 @@ func readFully(conn util.Transport, n int) ([]byte, error) {
 		// 假设你的 Transport 有底层 Reader
 		chunk, err := conn.ReadN(n - read)
 		if err != nil {
-			return nil, fmt.Errorf("read %d/%d bytes: %w", read, n, err)
+			return nil, util.Wrap("read_fully", util.KindIO,
+				"failed to read data chunk", err, false, map[string]interface{}{
+					"read_bytes":     read,
+					"expected_bytes": n,
+				})
 		}
 		if len(chunk) == 0 {
-			return nil, fmt.Errorf("read %d/%d bytes: unexpected EOF", read, n)
+			return nil, util.Newf("read_fully", util.KindIO,
+				"unexpected EOF: read %d/%d bytes", read, n)
 		}
 		copy(buf[read:], chunk)
 		read += len(chunk)

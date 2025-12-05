@@ -1,0 +1,65 @@
+package cs
+
+import (
+	"bytes"
+
+	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
+)
+
+type bbindMessage struct {
+	sqType   constants.ProtocolType
+	idesc    *protocol.IdescResponse
+	bbindCnt uint16
+	args     []any
+}
+
+func NewBBindMsg(args []any, idesc *protocol.IdescResponse) *bbindMessage {
+	return &bbindMessage{
+		sqType: constants.SQ_BBIND,
+		idesc:  idesc,
+		args:   args,
+	}
+}
+
+func (b *bbindMessage) EncodeMsg() ([]byte, error) {
+	var blobdata []string
+	for i, field := range b.idesc.Fields {
+		var sqtype int
+		sqtype = constants.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
+		if sqtype == int(field.SqlType) {
+			sqtype = constants.MASKNONULL(int(field.SqlType))
+		}
+		if sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT {
+			b.bbindCnt++
+			blobdata = append(blobdata, util.ToString(b.args[i]))
+		}
+	}
+
+	if b.bbindCnt == 0 {
+		return nil, nil
+	}
+
+	var buf bytes.Buffer
+	if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
+		return nil, util.Wrap("encode_bbind", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WriteUShort(&buf, uint16(b.bbindCnt)); err != nil {
+		return nil, util.Wrap("encode_bbind", util.KindIO,
+			"failed to write parameter len", err, false, nil)
+	}
+
+	if b.bbindCnt > 0 {
+		for _, bdata := range blobdata {
+			res, err := NewBlobMsg(bdata).EncodeMsg()
+			if err != nil {
+				return nil, util.Wrap("encode_bind", util.KindInternal,
+					"failed to encode parameter values", err, false, nil)
+			}
+			util.WriteBytes(&buf, res)
+		}
+	}
+	return buf.Bytes(), nil
+}

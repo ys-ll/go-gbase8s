@@ -1,3 +1,4 @@
+// ret_type.go
 package cs
 
 import (
@@ -26,18 +27,59 @@ func NewRetTypeMsg(data []protocol.DescFieldInfo) *retTypeMessage {
 	}
 }
 
-func (r *retTypeMessage) EncodeMsg() []byte {
+func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(r.sqType))
-	util.WriteUShort(&buf, uint16(r.direction))
-	util.WriteUShort(&buf, uint16(len(r.data)))
-	for _, v := range r.data {
-		util.WriteUShort(&buf, uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID)))
-		if !constants.IsSimpleType(int(v.Type)) {
-			util.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName)
-			util.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName)
-		}
-		util.WriteUInt(&buf, v.Len)
+	if err := util.WriteUShort(&buf, uint16(r.sqType)); err != nil {
+		return nil, util.Wrap("encode_ret_type", util.KindIO,
+			"failed to write message type", err, false, nil)
 	}
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(r.direction)); err != nil {
+		return nil, util.Wrap("encode_ret_type", util.KindIO,
+			"failed to write direction", err, false, nil)
+	}
+	if err := util.WriteUShort(&buf, uint16(len(r.data))); err != nil {
+		return nil, util.Wrap("encode_ret_type", util.KindIO,
+			"failed to write data length", err, false, map[string]interface{}{
+				"data_length": len(r.data),
+			})
+	}
+
+	for i, v := range r.data {
+		if err := util.WriteUShort(&buf, uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID))); err != nil {
+			return nil, util.Wrap("encode_ret_type", util.KindIO,
+				"failed to write field type", err, false, map[string]interface{}{
+					"field_index": i,
+					"field_type":  v.Type,
+				})
+		}
+
+		if !constants.IsSimpleType(int(v.Type)) {
+			if err := util.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName); err != nil {
+				return nil, util.Wrap("encode_ret_type", util.KindIO,
+					"failed to write owner name", err, false, map[string]interface{}{
+						"field_index":   i,
+						"owner_name":    v.ExtInfo.OwnerName,
+						"ext_type_name": v.ExtInfo.ExtTypeName,
+					})
+			}
+			if err := util.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName); err != nil {
+				return nil, util.Wrap("encode_ret_type", util.KindIO,
+					"failed to write ext type name", err, false, map[string]interface{}{
+						"field_index":   i,
+						"owner_name":    v.ExtInfo.OwnerName,
+						"ext_type_name": v.ExtInfo.ExtTypeName,
+					})
+			}
+		}
+
+		if err := util.WriteUInt(&buf, v.Len); err != nil {
+			return nil, util.Wrap("encode_ret_type", util.KindIO,
+				"failed to write field length", err, false, map[string]interface{}{
+					"field_index": i,
+					"field_len":   v.Len,
+				})
+		}
+	}
+
+	return buf.Bytes(), nil
 }

@@ -12,17 +12,34 @@ type nfetchMessage struct {
 	BufferSize uint32
 }
 
-func NewNfetchMsg() *nfetchMessage {
+func NewNfetchMsg(tsize uint32) *nfetchMessage {
+	bufSize := tsize
+	if bufSize > 1024*102400 {
+		bufSize = 1024 * 102400
+	} else if bufSize < 1024*4 {
+		bufSize = 1024 * 4
+	}
 	return &nfetchMessage{
 		sqType:     constants.SQ_NFETCH,
-		BufferSize: 1024 * 4,
+		BufferSize: bufSize,
 	}
 }
 
-func (n *nfetchMessage) EncodeMsg() []byte {
+func (n *nfetchMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	util.WriteUShort(&buf, uint16(n.sqType))
-	util.WriteUInt(&buf, n.BufferSize)
-	util.WriteUShort(&buf, 0)
-	return buf.Bytes()
+	if err := util.WriteUShort(&buf, uint16(n.sqType)); err != nil {
+		return nil, util.Wrap("encode_nfetch", util.KindIO,
+			"failed to write message type", err, false, nil)
+	}
+	if err := util.WriteUInt(&buf, n.BufferSize); err != nil {
+		return nil, util.Wrap("encode_nfetch", util.KindIO,
+			"failed to write buffer size", err, false, map[string]interface{}{
+				"buffer_size": n.BufferSize,
+			})
+	}
+	if err := util.WriteUShort(&buf, 0); err != nil {
+		return nil, util.Wrap("encode_nfetch", util.KindIO,
+			"failed to write padding", err, false, nil)
+	}
+	return buf.Bytes(), nil
 }

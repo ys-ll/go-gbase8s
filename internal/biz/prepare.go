@@ -1,7 +1,7 @@
+// prepare.go
 package biz
 
 import (
-	"fmt"
 	"regexp"
 
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -14,7 +14,8 @@ type Prepare struct {
 	Conn util.Transport
 }
 
-func (p *Prepare) Handle(sql string) (*protocol.DescResponse, error) {
+func (p *Prepare) Handle(sql string) (*protocol.DescResponse, *protocol.IdescResponse, error) {
+	var desc, idesc = &protocol.DescResponse{}, &protocol.IdescResponse{}
 	bnum := countSQLPlaceholders(sql)
 	resp, err := NewPipeline(p.Conn).Execute(
 		ComposeMessages(
@@ -29,17 +30,32 @@ func (p *Prepare) Handle(sql string) (*protocol.DescResponse, error) {
 		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("prepare failed to execute pipeline: %w", err)
+		return nil, nil, util.Wrap("prepare_handle", util.KindProtocol,
+			"failed to execute pipeline", err, false, map[string]interface{}{
+				"sql": sql,
+			})
 	}
 	if len(resp) == 0 {
-		return nil, fmt.Errorf("prepare: empty response array")
+		return nil, nil, util.New("prepare_handle", util.KindProtocol,
+			"empty response array")
 	}
-	data, ok := resp[0].(*protocol.DescResponse)
+	desc, ok := resp[0].(*protocol.DescResponse)
 	if !ok {
-		return nil, fmt.Errorf("prepare: unexpected response type, expected *protocol.DescResponse")
+		return nil, nil, util.Newf("prepare_handle", util.KindTypeMismatch,
+			"unexpected response type, expected *protocol.DescResponse, got %T", resp[0])
 	}
-	data.BindNum = bnum
-	return data, nil
+	desc.BindNum = bnum
+
+	if bnum > 0 { //todo 验证数据个数是否相同 还没写 绑定了数据
+		idesc, err = (&StmtInput{Conn: p.Conn}).Handle(desc.StmtID)
+		if err != nil {
+			return nil, nil, util.Wrap("prepare_handle", util.KindProtocol,
+				"get stmt input result response error", err, false, map[string]interface{}{
+					"stmt_id": desc.StmtID,
+				})
+		}
+	}
+	return desc, idesc, nil
 }
 
 func countSQLPlaceholders(sql string) uint16 {

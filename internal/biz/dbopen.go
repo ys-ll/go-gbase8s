@@ -1,3 +1,4 @@
+// dbopen.go
 package biz
 
 import (
@@ -11,7 +12,7 @@ type DBOpen struct {
 }
 
 func (d *DBOpen) Handle(dbname string) error {
-	return NewPipeline(d.Conn).ExecuteSimple(
+	err := NewPipeline(d.Conn).ExecuteSimple(
 		ComposeMessages(
 			cs.NewDBOpenMsg(dbname),
 			bidir.NewEof(),
@@ -20,4 +21,11 @@ func (d *DBOpen) Handle(dbname string) error {
 			expectOptIndoneAndDoneCostEof(),
 		},
 	)
+	if err != nil {
+		return util.Wrap("dbopen_handle", util.KindProtocol,
+			"failed to execute database open", err, false, map[string]interface{}{
+				"database_name": dbname,
+			})
+	}
+	return nil
 }
