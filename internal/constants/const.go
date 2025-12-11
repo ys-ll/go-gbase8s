@@ -1,6 +1,9 @@
 package constants
 
-import "unsafe"
+import (
+	"fmt"
+	"unsafe"
+)
 
 const (
 	LayoutDt9  = "20060102150405.999999999"
@@ -167,4 +170,67 @@ func UdtConv(t int, extId uint32) (sqtype int) {
 		sqtype = t
 	}
 	return
+}
+
+func TypeNameNullStr(i uint16) string {
+	t, b := TypeNameAndNullable(i)
+	n := "NOTNULL"
+	if b {
+		n = "NULLABLE"
+	}
+	return fmt.Sprintf("%s, %s", t, n)
+}
+func TypeNameAndNullable(t uint16) (string, bool) {
+	var typeNames = map[uint16]string{
+		SQLCHAR:       "CHAR",
+		SQLSMINT:      "SMALLINT",
+		SQLINT:        "INT",
+		SQLFLOAT:      "FLOAT",
+		SQLSMFLOAT:    "SMALLFLOAT",
+		SQLDECIMAL:    "DECIMAL",
+		SQLSERIAL:     "SERIAL",
+		SQLDATE:       "DATE",
+		SQLMONEY:      "MONEY",
+		SQLNULL:       "NULL",
+		SQLDTIME:      "DATETIME",
+		SQLBYTES:      "BYTES",
+		SQLTEXT:       "TEXT",
+		SQLVCHAR:      "VARCHAR",
+		SQLINTERVAL:   "INTERVAL",
+		SQLNCHAR:      "NCHAR",
+		SQLNVCHAR:     "NVARCHAR",
+		SQLINT8:       "INT8",
+		SQLSERIAL8:    "SERIAL8",
+		SQLSET:        "SET",
+		SQLMULTISET:   "MULTISET",
+		SQLLIST:       "LIST",
+		SQLROW:        "ROW",
+		SQLCOLLECTION: "COLLECTION",
+		SQLROWREF:     "ROWREF",
+		SQLUDTVAR:     "UDTVAR",
+		SQLUDTFIXED:   "UDTFIXED",
+		SQLREFSER8:    "REFSER8",
+		SQLLVARCHAR:   "LVARCHAR",
+		SQLSENDRECV:   "SENDRECV",
+		SQLBOOL:       "BOOL",
+		SQLIMPEXP:     "IMPEXP",
+		SQLIMPEXPBIN:  "IMPEXPBIN",
+		SQLUDRDEFAULT: "UDRDEFAULT",
+		SQLUNKNOWN:    "UNKNOWN",
+		SQLBIGINT:     "BIGINT",
+		SQLBIGSERIAL:  "BIGSERIAL",
+		SQL_ORA_IT:    "ORA_IT",
+		SQL_ORA_AA:    "ORA_AA",
+		SQL_ORA_VA:    "ORA_VA",
+		SQLVCHAR2:     "VARCHAR2",
+		SQLNVCHAR2:    "NVARCHAR2",
+	}
+
+	baseType := t & SQLTYPE
+	typeName, ok := typeNames[baseType]
+	if !ok {
+		typeName = fmt.Sprintf("UNKNOWN(%d)", baseType)
+	}
+	nullable := (t & SQLNONULL) == 0
+	return typeName, nullable
 }

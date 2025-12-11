@@ -2,8 +2,10 @@ package cs
 
 import (
 	"bytes"
+	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -27,14 +29,12 @@ func (b *blobMessage) EncodeMsg() ([]byte, error) {
 	// 分块写入数据
 	data := b.data
 	for len(data) > 0 {
-		// 计算当前块大小
-		chunkSize := len(data)
+		chunkSize := len(data) // 计算当前块大小
 		if chunkSize > BLOB_BUF_SIZE {
 			chunkSize = BLOB_BUF_SIZE
 		}
 		chunk := data[:chunkSize]
 		data = data[chunkSize:]
-
 		// Step 1: 写入消息类型
 		if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
 			return nil, util.Wrap("encode_blob", util.KindIO,
@@ -59,4 +59,10 @@ func (b *blobMessage) EncodeMsg() ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+func (b *blobMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return b.sqType.String(), []protocol.PacketAttribute{
+		{Key: "DataStat", Value: fmt.Sprintf("<%d bytes of BLOB DATA> %d batch", len(b.data), len(b.data)/BLOB_BUF_SIZE+1)},
+	}
 }

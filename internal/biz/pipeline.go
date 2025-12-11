@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/sc"
 	"github.com/maktub/go-gbase8s/internal/util"
@@ -25,12 +26,13 @@ func NewPipeline(conn util.Transport) *Pipeline {
 
 // Send 添加要发送的消息
 func (p *Pipeline) Send(msgs ...Message) error {
-	for _, msg := range msgs {
+	for i, msg := range msgs {
 		if midmsg, err := msg.EncodeMsg(); err != nil {
 			return util.Wrap("pipeline_send", util.KindProtocol,
 				"failed to send encode message", err, false, nil)
 		} else {
 			p.buf = append(p.buf, midmsg...)
+			protocol.NewProtocolLogger().TraceSend(msg, i == 0)
 		}
 	}
 	return nil
@@ -69,6 +71,7 @@ func (p *Pipeline) Expect(handlers ...ResponseHandler) ([]interface{}, error) {
 				})
 		}
 		results = append(results, result)
+		protocol.NewProtocolLogger().TraceReceive(result, i == 0)
 	}
 	return results, nil
 }
@@ -87,7 +90,7 @@ func (p *Pipeline) checkError() error {
 			return util.Wrap("pipeline_check_error", util.KindProtocol,
 				"failed to decode error response", err, false, nil)
 		}
-		err = bidir.NewEof().DecodeMsg(p.conn)
+		_, err = bidir.NewEof().DecodeMsg(p.conn)
 		if err != nil {
 			return util.Wrap("pipeline_check_error", util.KindProtocol,
 				"failed to decode eof response", err, false, nil)

@@ -30,8 +30,9 @@ type Config struct {
 	GbasedbtServer string
 
 	// boolean fields
-	Delimident bool
-	ParseTime  bool
+	Delimident    bool
+	ParseTime     bool
+	EnableLogMode bool
 }
 
 func NewConfig() *Config {
@@ -101,6 +102,7 @@ func parseParams(cfg *Config, params string) (err error) {
 				return fmt.Errorf("invalid URL encoding for sqlmode parameter '%s': %w", value, err)
 			}
 			cfg.Sqlmode = name
+			cfg.Params["GBASE_DBACCESS_RUN_MODE"] = name // export GBASE_DBACCESS_RUN_MODE=mysql
 		case "protocol":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
@@ -119,6 +121,8 @@ func parseParams(cfg *Config, params string) (err error) {
 			if !isBool {
 				return fmt.Errorf("invalid boolean value for delimident parameter: %s (expected true/false/1/0)", value)
 			}
+			cfg.Params[key] = value
+
 		// time.Time parsing
 		case "parsetime":
 			var isBool bool
@@ -143,6 +147,13 @@ func parseParams(cfg *Config, params string) (err error) {
 			cfg.WriteTimeout, err = time.ParseDuration(value)
 			if err != nil {
 				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': %w", value, err)
+			}
+
+		case "enablelogmode":
+			var isBool bool
+			cfg.EnableLogMode, isBool = readBool(value)
+			if !isBool {
+				return fmt.Errorf("invalid boolean value for enablelogmode parameter: %s (expected true/false/1/0)", value)
 			}
 		default: // 保留原始 key
 			val, err := url.QueryUnescape(value)

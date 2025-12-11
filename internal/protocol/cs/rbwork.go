@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -32,4 +33,10 @@ func (r *rbworkMessage) EncodeMsg() ([]byte, error) {
 			})
 	}
 	return buf.Bytes(), nil
+}
+
+func (r *rbworkMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return r.sqType.String(), []protocol.PacketAttribute{
+		{Key: "SavePoint", Value: r.savePoint},
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -13,14 +14,16 @@ const (
 )
 
 type dbOpenMessage struct {
-	sqType constants.ProtocolType
-	dbname string
+	sqType    constants.ProtocolType
+	dbname    string
+	exclusive int
 }
 
 func NewDBOpenMsg(dbname string) *dbOpenMessage {
 	return &dbOpenMessage{
-		sqType: constants.SQ_DBOPEN,
-		dbname: dbname,
+		sqType:    constants.SQ_DBOPEN,
+		dbname:    dbname,
+		exclusive: EXCLUSIVE, //todo 区别是什么
 	}
 }
 
@@ -36,9 +39,16 @@ func (d *dbOpenMessage) EncodeMsg() ([]byte, error) {
 				"dbname": d.dbname,
 			})
 	}
-	if err := util.WriteUShort(&buf, EXCLUSIVE); err != nil { //todo 区别是什么
+	if err := util.WriteUShort(&buf, uint16(d.exclusive)); err != nil {
 		return nil, util.Wrap("encode_dbopen", util.KindIO,
 			"failed to write exclusive flag", err, false, nil)
 	}
 	return buf.Bytes(), nil
+}
+
+func (d *dbOpenMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return d.sqType.String(), []protocol.PacketAttribute{
+		{Key: "DBname", Value: d.dbname},
+		{Key: "Exclusive", Value: d.exclusive},
+	}
 }

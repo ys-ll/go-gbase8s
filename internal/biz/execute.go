@@ -23,7 +23,10 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		),
 
 		[]ResponseHandler{
-			expectOptIndoneAndDoneCostEof(),
+			expectInsertDone(),
+			expectDone(),
+			expectCost(),
+			expectEof(),
 		},
 	)
 	if err != nil {
@@ -36,20 +39,14 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		return nil, util.New("execute_handle", util.KindProtocol,
 			"empty response array")
 	}
-	responseMap, ok := resp[0].(map[string]interface{})
-	if !ok {
-		return nil, util.Newf("execute_handle", util.KindTypeMismatch,
-			"unexpected response type at index 0, expected map[string]interface{}, got %T", resp[0])
+
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.DoneResponse:
+			return r, nil
+		default:
+			continue
+		}
 	}
-	doneRespInterface, exists := responseMap["done"]
-	if !exists {
-		return nil, util.New("execute_handle", util.KindProtocol,
-			"'done' key not found in response map")
-	}
-	doneResp, ok := doneRespInterface.(*protocol.DoneResponse)
-	if !ok {
-		return nil, util.Newf("execute_handle", util.KindTypeMismatch,
-			"unexpected response type for 'done' key, expected *protocol.DoneResponse, got %T", doneRespInterface)
-	}
-	return doneResp, nil
+	return nil, util.Newf("execute_handle", util.KindTypeMismatch, "expected *protocol.DoneResponse")
 }

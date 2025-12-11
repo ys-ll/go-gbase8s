@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+
+	"github.com/maktub/go-gbase8s/internal/protocol"
 )
 
 const driverName = "gbase8snew" //todo
@@ -14,6 +16,7 @@ func init() {
 	if driverName != "" {
 		sql.Register(driverName, &Gbase8sDriver{})
 	}
+	protocol.InitGbaseGoTrace()
 }
 
 func (g Gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {

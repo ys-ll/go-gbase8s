@@ -63,3 +63,14 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
+func (b *bbindMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	if b.bbindCnt != 0 {
+		return b.sqType.String(), []protocol.PacketAttribute{
+			{Key: "BlobFieldCnt", Value: b.bbindCnt},
+		}
+	}
+	return b.sqType.String(), []protocol.PacketAttribute{
+		{Key: "IsSend", Value: "NO"},
+	}
+}

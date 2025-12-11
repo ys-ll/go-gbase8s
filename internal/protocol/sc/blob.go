@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -14,12 +15,13 @@ func NewBlobResp() *blobResponse {
 	return &blobResponse{}
 }
 
-func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
+func (c *blobResponse) DecodeMsg(conn util.Transport) (*protocol.BlobResponse, error) {
 	var res []byte
+	var sqType constants.ProtocolType
 	for {
 		buf, err := conn.ReadN(4)
-		sqType := binary.BigEndian.Uint16(buf[0:2])
-		if sqType != uint16(constants.SQ_BLOB) {
+		sqType = constants.ProtocolType(binary.BigEndian.Uint16(buf[0:2]))
+		if sqType != constants.SQ_BLOB {
 			break
 		}
 		dataLen := binary.BigEndian.Uint16(buf[2:4])
@@ -32,11 +34,14 @@ func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
 		}
 		buf, err = conn.ReadN(int(dataLen))
 		if err != nil {
-			return nil, util.Wrap("decode_insert_done", util.KindIO,
+			return &protocol.BlobResponse{}, util.Wrap("decode_insert_done", util.KindIO,
 				"failed to read insert done response data", err, false, nil)
 		}
 		res = append(res, buf[:originLen]...)
 	}
 
-	return res, nil
+	return &protocol.BlobResponse{
+		SqType: sqType,
+		Data:   res,
+	}, nil
 }

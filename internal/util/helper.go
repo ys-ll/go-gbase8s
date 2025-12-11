@@ -1,6 +1,10 @@
 package util
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
 
 func ToString(v any) string {
 	switch x := v.(type) {
@@ -19,4 +23,17 @@ func ToString(v any) string {
 	default:
 		return fmt.Sprintf("%v", v)
 	}
+}
+
+func CompressWhitespace(s string) string {
+	var whitespaceRe = regexp.MustCompile(`\s+`)
+	return whitespaceRe.ReplaceAllString(strings.TrimSpace(s), " ")
+}
+
+func TruncateAny(v any, maxLen int) string {
+	s := fmt.Sprintf("%v", v)
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen] + "..."
 }

@@ -9,7 +9,14 @@ import (
 type StandardResponse struct {
 	SqType constants.ProtocolType
 	Len    uint16
-	Data   string
+	Data   []byte
+}
+
+func (s *StandardResponse) PacketAttributes() (string, []PacketAttribute) {
+	return s.SqType.String(), []PacketAttribute{
+		{Key: "Len", Value: s.Len},
+		{Key: "Data", Value: s.Data},
+	}
 }
 
 type CostResponse struct {
@@ -18,11 +25,37 @@ type CostResponse struct {
 	RowIO  uint32
 }
 
+func (c *CostResponse) PacketAttributes() (string, []PacketAttribute) {
+	return c.SqType.String(), []PacketAttribute{
+		{Key: "Estimated Rows", Value: c.Rows},
+		{Key: "Estimated IO", Value: c.RowIO},
+	}
+}
+
+type BlobResponse struct {
+	SqType constants.ProtocolType
+	Data   []byte
+}
+
+func (b *BlobResponse) PacketAttributes() (string, []PacketAttribute) {
+	return b.SqType.String(), []PacketAttribute{
+		{Key: "DataStat", Value: fmt.Sprintf("<%d bytes of BLOB DATA> about %d batch", len(b.Data), len(b.Data)/1024+1)},
+	}
+}
+
 type XactstatResponse struct {
 	SqType   constants.ProtocolType
 	Event    uint16
 	NewLevel uint16
 	OldLevel uint16
+}
+
+func (x *XactstatResponse) PacketAttributes() (string, []PacketAttribute) {
+	return x.SqType.String(), []PacketAttribute{
+		{Key: "Event", Value: x.Event},
+		{Key: "NewLevel", Value: x.NewLevel},
+		{Key: "OldLevel", Value: x.OldLevel},
+	}
 }
 
 type DoneResponse struct {
@@ -33,11 +66,28 @@ type DoneResponse struct {
 	SerialID    uint32
 }
 
+func (d *DoneResponse) PacketAttributes() (string, []PacketAttribute) {
+	return d.SqType.String(), []PacketAttribute{
+		{Key: "WarningCode", Value: d.WarningCode},
+		{Key: "Rows", Value: d.Rows},
+		{Key: "RowID", Value: d.RowID},
+		{Key: "SerialID", Value: d.SerialID},
+	}
+}
+
 type InsertDoneResponse struct {
 	SqType      constants.ProtocolType
 	Sid         uint16
 	SerialID    uint32
 	RefSerialID uint32
+}
+
+func (i *InsertDoneResponse) PacketAttributes() (string, []PacketAttribute) {
+	return i.SqType.String(), []PacketAttribute{
+		{Key: "Sid", Value: i.Sid},
+		{Key: "SerialID", Value: i.SerialID},
+		{Key: "RefSerialID", Value: i.RefSerialID},
+	}
 }
 
 type ErrorResponse struct {
@@ -52,6 +102,33 @@ type ErrorResponse struct {
 func (e *ErrorResponse) Error() string {
 	return fmt.Sprintf("database error code=%d, isam=%d, message=%q", e.ErrCode, e.ISAMCode, e.ErrMsg)
 }
+func (e *ErrorResponse) PacketAttributes() (string, []PacketAttribute) {
+	return e.SqType.String(), []PacketAttribute{
+		{Key: "ErrCode", Value: e.ErrCode},
+		{Key: "ISAMCode", Value: e.ISAMCode},
+		{Key: "Offset", Value: e.Offset},
+		{Key: "ErrLen", Value: e.ErrLen},
+		{Key: "ErrMsg", Value: e.ErrMsg},
+	}
+}
+
+type DescExtInfo struct {
+	ExtID         uint32
+	OwnerName     string
+	ExtTypeName   string
+	PassByRefFlag uint16
+	Alignment     uint16
+	SourceType    uint32
+}
+
+type DescFieldInfo struct {
+	Idx     uint32
+	Offset  uint32
+	Type    uint16
+	Len     uint32
+	ExtInfo DescExtInfo
+	Name    string
+}
 
 type DescResponse struct {
 	SqType    constants.ProtocolType
@@ -65,6 +142,44 @@ type DescResponse struct {
 	Fields    []DescFieldInfo
 }
 
+func (d *DescResponse) PacketAttributes() (string, []PacketAttribute) {
+	var fieldAttrs []PacketAttribute
+	for i, field := range d.Fields {
+		tmpData := []PacketAttribute{
+			{Key: "Idx", Value: field.Idx},
+			{Key: "Offset", Value: field.Offset},
+			{Key: "Type", Value: constants.TypeNameNullStr(field.Type)},
+			{Key: "Len", Value: field.Len},
+		}
+		if field.ExtInfo.ExtID != 0 {
+			tmpData = append(tmpData, []PacketAttribute{
+				{Key: "# ExtType ...", Value: "----------------"},
+				{Key: "ExtID", Value: field.ExtInfo.ExtID},
+				{Key: "OwnerName", Value: field.ExtInfo.OwnerName},
+				{Key: "ExtTypeName", Value: field.ExtInfo.ExtTypeName},
+				{Key: "PassByRefFlag", Value: field.ExtInfo.PassByRefFlag},
+				{Key: "Alignment", Value: field.ExtInfo.Alignment},
+				{Key: "SourceType", Value: field.ExtInfo.SourceType},
+			}...)
+		}
+		fieldAttrs = append(fieldAttrs, PacketAttribute{
+			Key:   fmt.Sprintf("%d) Field '%s'", i, field.Name),
+			Value: tmpData,
+		})
+	}
+
+	return d.SqType.String(), []PacketAttribute{
+		{Key: "StmtType", Value: d.StmtType},
+		{Key: "StmtID", Value: d.StmtID},
+		{Key: "ECost", Value: d.ECost},
+		{Key: "TupleSize", Value: d.TupleSize},
+		{Key: "TableSize", Value: d.TableSize},
+		// {Key: "BindNum", Value: d.BindNum},
+		{Key: "Output", Value: d.Output},
+		{Key: "Fields", Value: fieldAttrs},
+	}
+}
+
 type TupleResponse struct {
 	SqType     constants.ProtocolType
 	WarnCode   uint16
@@ -72,22 +187,35 @@ type TupleResponse struct {
 	FieldsData []byte
 }
 
-type DescFieldInfo struct {
-	Idx     uint32
-	Offset  uint32
-	Type    uint16
-	Len     uint32
-	ExtInfo DescExtInfo
-	Name    string
+func (t *TupleResponse) PacketAttributes() (string, []PacketAttribute) {
+	return t.SqType.String(), []PacketAttribute{
+		{Key: "WarnCode", Value: t.WarnCode},
+		{Key: "TupleLen", Value: t.TupleLen},
+	}
 }
 
-type DescExtInfo struct {
-	ExtID         uint32
-	OwnerName     string
-	ExtTypeName   string
-	PassByRefFlag uint16
-	Alignment     uint16
-	SourceType    uint32
+// 定义 Tuple 列表包装类型
+type TupleList struct {
+	Tuples []*TupleResponse
+}
+
+func (t *TupleList) PacketAttributes() (string, []PacketAttribute) {
+	var allAttrs []PacketAttribute
+	for i, tuple := range t.Tuples {
+		_, attrs := tuple.PacketAttributes()
+		allAttrs = append(allAttrs, PacketAttribute{
+			Key:   fmt.Sprintf("--- TUPLE[%d] ---", i),
+			Value: "",
+		})
+		allAttrs = append(allAttrs, attrs...)
+	}
+	return constants.SQ_TUPLE.String(), allAttrs
+}
+
+type IdescField struct {
+	SqlType uint16
+	Length  uint32
+	ExtInfo DescExtInfo
 }
 
 type IdescResponse struct {
@@ -96,8 +224,41 @@ type IdescResponse struct {
 	Fields   []IdescField
 }
 
-type IdescField struct {
-	SqlType uint16
-	Length  uint32
-	ExtInfo DescExtInfo
+func (i *IdescResponse) PacketAttributes() (string, []PacketAttribute) {
+	var fieldAttrs []PacketAttribute
+	for ii, field := range i.Fields {
+		tmpData := []PacketAttribute{
+			{Key: "Type", Value: constants.TypeNameNullStr(field.SqlType)},
+			{Key: "Len", Value: field.Length},
+		}
+		if field.ExtInfo.ExtID != 0 {
+			tmpData = append(tmpData, []PacketAttribute{
+				{Key: "# ExtType ...", Value: "----------------"},
+				{Key: "ExtID", Value: field.ExtInfo.ExtID},
+				{Key: "OwnerName", Value: field.ExtInfo.OwnerName},
+				{Key: "ExtTypeName", Value: field.ExtInfo.ExtTypeName},
+				{Key: "PassByRefFlag", Value: field.ExtInfo.PassByRefFlag},
+				{Key: "Alignment", Value: field.ExtInfo.Alignment},
+				{Key: "SourceType", Value: field.ExtInfo.SourceType},
+			}...)
+		}
+
+		fieldAttrs = append(fieldAttrs, PacketAttribute{
+			Key:   fmt.Sprintf("%d) Field", ii),
+			Value: tmpData,
+		})
+	}
+
+	return i.SqType.String(), []PacketAttribute{
+		{Key: "FieldCnt", Value: i.FieldCnt},
+		{Key: "Fields", Value: fieldAttrs},
+	}
+}
+
+type NilLogField struct {
+	Name string
+}
+
+func (n *NilLogField) PacketAttributes() (string, []PacketAttribute) {
+	return n.Name, []PacketAttribute{}
 }

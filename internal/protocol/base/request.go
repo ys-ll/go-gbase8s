@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -20,4 +21,8 @@ func (b *BaseMessage) EncodeMsg() ([]byte, error) {
 			})
 	}
 	return buf.Bytes(), nil
+}
+
+func (b *BaseMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return b.SQType.String(), []protocol.PacketAttribute{}
 }

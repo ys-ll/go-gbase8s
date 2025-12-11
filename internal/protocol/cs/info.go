@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -75,4 +76,8 @@ func (i *infoMessage) EncodeMsg() ([]byte, error) {
 			"failed to write final marker", err, false, nil)
 	}
 	return buf.Bytes(), nil
+}
+
+func (i *infoMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return i.sqType.String(), []protocol.PacketAttribute{}
 }

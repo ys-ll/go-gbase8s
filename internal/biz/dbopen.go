@@ -18,7 +18,9 @@ func (d *DBOpen) Handle(dbname string) error {
 			bidir.NewEof(),
 		),
 		[]ResponseHandler{
-			expectOptIndoneAndDoneCostEof(),
+			expectDone(),
+			expectCost(),
+			expectEof(),
 		},
 	)
 	if err != nil {

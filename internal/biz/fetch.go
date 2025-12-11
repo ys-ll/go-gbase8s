@@ -23,7 +23,9 @@ func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.
 
 		[]ResponseHandler{
 			expectTuple(),
-			expectOptIndoneAndDoneCostEof(),
+			expectDone(),
+			expectCost(),
+			expectEof(),
 		},
 	)
 	if err != nil {
@@ -34,13 +36,12 @@ func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.
 	}
 
 	if len(resp) == 0 {
-		return nil, util.New("fetch_handle", util.KindProtocol,
-			"empty response array")
+		return nil, util.New("fetch_handle", util.KindProtocol, "empty response array")
 	}
-	tupleResp, ok := resp[0].([]*protocol.TupleResponse)
+	tupleResp, ok := resp[0].(*protocol.TupleList)
 	if !ok {
 		return nil, util.New("fetch_handle", util.KindTypeMismatch,
 			"unexpected response type, expected []*protocol.TupleResponse")
 	}
-	return tupleResp, nil
+	return tupleResp.Tuples, nil
 }

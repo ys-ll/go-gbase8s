@@ -2,6 +2,7 @@ package sc
 
 import (
 	"encoding/binary"
+	"strings"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -116,7 +117,7 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 					"name_length": v,
 				})
 		}
-		resField[k].Name = string(fieldName)
+		resField[k].Name = strings.TrimRight(string(fieldName), "\x00")
 	}
 
 	if nameTotal%2 != 0 {

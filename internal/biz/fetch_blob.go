@@ -2,6 +2,7 @@
 package biz
 
 import (
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
 	"github.com/maktub/go-gbase8s/internal/protocol/cs"
 	"github.com/maktub/go-gbase8s/internal/util"
@@ -35,10 +36,10 @@ func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
 		return nil, util.New("fetch_blob_handle", util.KindProtocol,
 			"empty response array")
 	}
-	blobResp, ok := resp[0].([]byte)
+	blobResp, ok := resp[0].(*protocol.BlobResponse)
 	if !ok {
 		return nil, util.New("fetch_blob_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.blobResp / []byte")
+			"unexpected response type, expected []*protocol.blobResp")
 	}
-	return blobResp, nil
+	return blobResp.Data, nil
 }

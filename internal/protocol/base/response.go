@@ -37,7 +37,7 @@ func (b *BaseResponse) DecodeStandResp(conn util.Transport) (*protocol.StandardR
 	resp := &protocol.StandardResponse{
 		SqType: constants.ProtocolType(sqType),
 		Len:    strLen,
-		Data:   string(data),
+		Data:   data,
 	}
 	return resp, nil
 }

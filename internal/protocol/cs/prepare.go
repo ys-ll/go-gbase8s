@@ -4,18 +4,19 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type prepareMessage struct {
-	sqType  uint16
+	sqType  constants.ProtocolType
 	bindNum uint16
 	sql     string
 }
 
 func NewPrepareMsg(bnum uint16, sql string) *prepareMessage {
 	return &prepareMessage{
-		sqType:  uint16(constants.SQ_PREPARE),
+		sqType:  constants.SQ_PREPARE,
 		bindNum: bnum,
 		sql:     sql,
 	}
@@ -23,7 +24,7 @@ func NewPrepareMsg(bnum uint16, sql string) *prepareMessage {
 
 func (p *prepareMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, p.sqType); err != nil {
+	if err := util.WriteUShort(&buf, uint16(p.sqType)); err != nil {
 		return nil, util.Wrap("encode_prepare", util.KindIO,
 			"failed to write message type", err, false, nil)
 	}
@@ -41,4 +42,11 @@ func (p *prepareMessage) EncodeMsg() ([]byte, error) {
 			})
 	}
 	return buf.Bytes(), nil
+}
+
+func (p *prepareMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return p.sqType.String(), []protocol.PacketAttribute{
+		{Key: "BindNum", Value: p.bindNum},
+		{Key: "SQL", Value: util.CompressWhitespace(p.sql)},
+	}
 }

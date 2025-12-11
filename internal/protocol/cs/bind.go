@@ -69,3 +69,31 @@ func (b *bindMessage) printvalues(buf *bytes.Buffer) error {
 	}
 	return nil
 }
+
+func (b *bindMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	if b.shCnt != 0 {
+		var fieldAttrs []protocol.PacketAttribute
+		for i, field := range b.idesc.Fields {
+			tmpData := []protocol.PacketAttribute{
+				{Key: "Type", Value: constants.TypeNameNullStr(field.SqlType)},
+				{Key: "Data", Value: util.TruncateAny(b.args[i], 8)},
+				// todo  Indicator: NOT NULL Precision: 0x0
+			}
+			if field.ExtInfo.ExtID != 0 {
+				tmpData = append(tmpData, []protocol.PacketAttribute{
+					{Key: "ExtType", Value: field.ExtInfo.ExtTypeName},
+				}...)
+			}
+			fieldAttrs = append(fieldAttrs, protocol.PacketAttribute{
+				Key:   fmt.Sprintf("%d) Field", i),
+				Value: tmpData,
+			})
+		}
+		return b.sqType.String(), []protocol.PacketAttribute{
+			{Key: "Fields", Value: fieldAttrs},
+		}
+	}
+	return b.sqType.String(), []protocol.PacketAttribute{
+		{Key: "IsSend", Value: "NO"},
+	}
+}

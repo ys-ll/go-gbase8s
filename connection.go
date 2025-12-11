@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,8 +16,6 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol/asf"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
-
-var debugMode = os.Getenv("GBASE_DEBUG") == "1"
 
 type Connection struct {
 	cfg       *Config
@@ -38,7 +35,7 @@ func newConnection(cfg *Config, connector *connector) (*Connection, error) {
 		cfg:       cfg,
 		connector: connector,
 		closech:   make(chan struct{}),
-		debug:     debugMode,
+		debug:     cfg.EnableLogMode,
 	}
 	return c, nil
 }

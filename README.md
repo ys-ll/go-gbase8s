@@ -4,6 +4,7 @@
 --
 临时提交
 
+// export SQLIDEBUG=level:path 格式，例如 "2:/tmp/debug"
 
 debug: export GBASE_DEBUG=1 
 

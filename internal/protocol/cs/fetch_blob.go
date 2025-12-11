@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -30,4 +31,8 @@ func (f *fetchBlobMessage) EncodeMsg() ([]byte, error) {
 			"failed to write padding", err, false, nil)
 	}
 	return buf.Bytes(), nil
+}
+
+func (f *fetchBlobMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return f.sqType.String(), []protocol.PacketAttribute{}
 }

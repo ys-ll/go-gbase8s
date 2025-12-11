@@ -5,6 +5,7 @@ go 1.24.0
 toolchain go1.24.7
 
 require (
+	gitee.com/GBase8s/go-gci v0.1.1
 	github.com/ClickHouse/clickhouse-go/v2 v2.40.3
 	github.com/denisenkom/go-mssqldb v0.12.3
 	github.com/go-sql-driver/mysql v1.9.3

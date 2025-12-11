@@ -26,7 +26,10 @@ func (p *Prepare) Handle(sql string) (*protocol.DescResponse, *protocol.IdescRes
 		),
 		[]ResponseHandler{
 			expectDescribe(),
-			expectOptIndoneAndDoneCostEof(),
+			expectInsertDone(),
+			expectDone(),
+			expectCost(),
+			expectEof(),
 		},
 	)
 	if err != nil {

@@ -4,19 +4,21 @@ import (
 	"bytes"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 const cursorName = "go_cursor_name_1"
 
 type curnameMessage struct {
-	sqType constants.ProtocolType
-	statId uint16
+	sqType     constants.ProtocolType
+	cursorName string
 }
 
 func NewCurnameMsg() *curnameMessage {
 	return &curnameMessage{
-		sqType: constants.SQ_CURNAME,
+		sqType:     constants.SQ_CURNAME,
+		cursorName: cursorName,
 	}
 }
 
@@ -31,4 +33,10 @@ func (c *curnameMessage) EncodeMsg() ([]byte, error) {
 			"failed to write cursor name", err, false, nil)
 	}
 	return buf.Bytes(), nil
+}
+
+func (c *curnameMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	return c.sqType.String(), []protocol.PacketAttribute{
+		{Key: "CursorName", Value: c.cursorName},
+	}
 }

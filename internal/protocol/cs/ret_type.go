@@ -3,6 +3,7 @@ package cs
 
 import (
 	"bytes"
+	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -82,4 +83,27 @@ func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+func (r *retTypeMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+	var fieldAttrs []protocol.PacketAttribute
+	for i, field := range r.data {
+		tmpData := []protocol.PacketAttribute{
+			{Key: "Type", Value: constants.TypeNameNullStr(field.Type)},
+			{Key: "Len", Value: field.Len},
+		}
+		if field.ExtInfo.ExtID != 0 {
+			tmpData = append(tmpData, []protocol.PacketAttribute{
+				{Key: "ExtTypeName", Value: field.ExtInfo.ExtTypeName},
+			}...)
+		}
+		fieldAttrs = append(fieldAttrs, protocol.PacketAttribute{
+			Key:   fmt.Sprintf("%d) Field '%s'", i, field.Name),
+			Value: tmpData,
+		})
+	}
+	return r.sqType.String(), []protocol.PacketAttribute{
+		{Key: "Direction", Value: r.direction},
+		{Key: "Fields", Value: fieldAttrs},
+	}
 }
