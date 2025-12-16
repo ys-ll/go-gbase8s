@@ -39,20 +39,19 @@ func (stmt *stmt) CheckNamedValue(nv *driver.NamedValue) (err error) {
 }
 
 func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
-	// prepare validate & params
-	parseParams, err := stmt.prepareBindArgs(args)
+	parseParams, err := stmt.prepareBindArgs(args) // prepare validate & params
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare bind arguments: %w", err)
 	}
 
 	exec := &biz.Execute{Conn: stmt.conn}
-	resp, err := exec.Handle(stmt.stmtID, stmt.idesc, parseParams)
+	affectedRow, insertId, err := exec.Handle(stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}
 	result := result{
-		affectedRow: int64(resp.Rows),
-		insertId:    int64(resp.SerialID),
+		affectedRow: affectedRow,
+		insertId:    insertId,
 	}
 	return &result, nil
 }
@@ -66,7 +65,21 @@ func (stmt *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (dr
 }
 
 func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
-	return stmt.query(args)
+	parseParams, err := stmt.prepareBindArgs(args)
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare bind arguments for query: %w", err)
+	}
+
+	query := &biz.Query{Conn: stmt.conn}
+	if err = query.Handle(stmt.stmtID, stmt.idesc, parseParams); err != nil {
+		return nil, stmt.conn.markBadConn(err)
+	}
+	rows := &rows{
+		conn: stmt.conn,
+		desc: stmt.desc,
+		sid:  stmt.stmtID,
+	}
+	return rows, nil
 }
 
 func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
@@ -75,28 +88,7 @@ func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (d
 		return nil, fmt.Errorf("failed to convert named values: %w", err)
 	}
 
-	rows, err := stmt.query(dargs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute query: %w", err)
-	}
-	return rows, err
-}
-
-func (stmt *stmt) query(args []driver.Value) (*rows, error) {
-	parseParams, err := stmt.prepareBindArgs(args)
-	if err != nil {
-		return nil, fmt.Errorf("failed to prepare bind arguments for query: %w", err)
-	}
-
-	query := &biz.Query{Conn: stmt.conn}
-
-	if err = query.Handle(stmt.stmtID, stmt.idesc, parseParams); err != nil {
-		return nil, stmt.conn.markBadConn(err)
-	}
-	rows := &rows{
-		stmt: stmt,
-	}
-	return rows, nil
+	return stmt.Query(dargs)
 }
 
 // prepareBindArgs 验证连接与参数个数，并返回转换后的参数切片和 idesc 响应（如果有）

@@ -12,7 +12,7 @@ type Execute struct {
 	Conn util.Transport
 }
 
-func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (*protocol.DoneResponse, error) {
+func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
 	resp, err := NewPipeline(e.Conn).Execute(
 		ComposeMessages(
 			cs.NewIdMsg(stmtID),
@@ -21,32 +21,41 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 			cs.NewExecuteMsg(),
 			bidir.NewEof(),
 		),
-
 		[]ResponseHandler{
 			expectInsertDone(),
+			expectXactStat(), // todo  新的mysql模式乱七八糟的
 			expectDone(),
 			expectCost(),
 			expectEof(),
 		},
 	)
 	if err != nil {
-		return nil, util.Wrap("execute_handle", util.KindProtocol,
-			"failed to execute pipeline", err, false, map[string]interface{}{
-				"stmt_id": stmtID,
-			})
+		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err, false, map[string]interface{}{
+			"stmt_id": stmtID,
+		})
+		return
 	}
 	if len(resp) == 0 {
-		return nil, util.New("execute_handle", util.KindProtocol,
-			"empty response array")
+		err = util.New("execute_handle", util.KindProtocol, "empty response array")
+		return
 	}
 
+	var refSerialID, serialID int64
 	for _, response := range resp {
 		switch r := response.(type) {
+		case *protocol.InsertDoneResponse:
+			refSerialID = int64(r.RefSerialID)
 		case *protocol.DoneResponse:
-			return r, nil
+			affectedRow = int64(r.Rows)
+			serialID = int64(r.SerialID)
 		default:
 			continue
 		}
 	}
-	return nil, util.Newf("execute_handle", util.KindTypeMismatch, "expected *protocol.DoneResponse")
+	if refSerialID != 0 {
+		insertId = refSerialID
+	} else {
+		insertId = serialID
+	}
+	return
 }

@@ -149,7 +149,7 @@ func SET_SERVER_PROTOCOLS(parray []ProtocolSupportType) {
 	SET_PROTOCOL(parray, PROTOCOL_USVER12_32k)
 }
 
-// todo 应该是什么值呢 没有计算出来？？
+// 应该是什么值呢 协议交互先固定
 var SendProto = []byte{0xff, 0xfe, 0x9f, 0xfe, 0x74, 0xaa, 0x72, 0x93, 0x14}
 
 // parray := make([]int, 9)  SET_SERVER_PROTOCOLS(parray) [, ] 这个是端返回的支持的情况

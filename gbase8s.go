@@ -8,7 +8,7 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol"
 )
 
-const driverName = "gbase8snew" //todo
+const driverName = "gbase8s" //todo
 
 type Gbase8sDriver struct{}
 

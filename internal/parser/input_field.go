@@ -105,10 +105,8 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype int) error {
 		return bindDecimal(buf, uv)
 	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2, constants.SQLLVARCHAR, constants.SQLCHAR, constants.SQLNCHAR:
 		return bindString(buf, uv)
-	case constants.SQLTEXT:
-		return bindTxBy(buf, constants.SQLTEXT)
-	case constants.SQLBYTES:
-		return bindTxBy(buf, constants.SQLBYTES)
+	case constants.SQLTEXT, constants.SQLBYTES:
+		return bindTxBy(buf, uint16(sqtype))
 	case constants.SQLBOOL:
 		return bindBool(buf, uv)
 	case constants.SQLDTIME, constants.SQLDATE:

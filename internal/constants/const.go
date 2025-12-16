@@ -118,6 +118,8 @@ const (
 	SIZORA_AA   = SIZCOLL
 	SIZORA_VA   = SIZCOLL
 	SIZQREF     = unsafe.Sizeof(struct{}{}) // todo ifx_ref_t 的大小
+
+	SIZTEXT = 64
 )
 
 // 获取类型掩码

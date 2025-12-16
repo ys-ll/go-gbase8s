@@ -35,7 +35,7 @@ func newConnection(cfg *Config, connector *connector) (*Connection, error) {
 		cfg:       cfg,
 		connector: connector,
 		closech:   make(chan struct{}),
-		debug:     cfg.EnableLogMode,
+		debug:     cfg.EnableLog,
 	}
 	return c, nil
 }
@@ -74,17 +74,12 @@ func (c *Connection) markBadConn(err error) error {
 
 // Ping verifies the Connection is still alive
 func (c *Connection) Ping(ctx context.Context) error {
-	// todo
-	return nil
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
 
-	ping := biz.Ping{
-		Conn: c,
-	}
 	// 应该传入 ctx 给 Handle，让它能感知取消
-	return ping.Handle()
+	return (&biz.Ping{Conn: c}).Handle()
 }
 
 func (c *Connection) Close() (err error) {
@@ -189,12 +184,46 @@ func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
 	return &tx{c}, nil
 }
 
+func (c *Connection) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	dargs, err := namedValueToValue(args)
+	if err != nil {
+		return nil, err
+	}
+	return c.Exec(query, dargs)
+}
 func (c *Connection) Exec(query string, args []driver.Value) (driver.Result, error) {
-	return nil, driver.ErrSkip
+	if c.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+	if len(args) != 0 {
+		return nil, driver.ErrSkip
+	}
+
+	rawExecute := &biz.RawExecute{Conn: c}
+	affectedRow, insertId, err := rawExecute.Handle(query)
+	if err != nil {
+		return nil, c.markBadConn(err)
+	}
+
+	result := result{
+		affectedRow: affectedRow,
+		insertId:    insertId,
+	}
+	return &result, nil
 }
 
-func (c *Connection) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	return nil, driver.ErrSkip
+// 方便自己执行sql
+func (c *Connection) exec(query string) error {
+	if c.closed.Load() {
+		return driver.ErrBadConn
+	}
+
+	rawExecute := &biz.RawExecute{Conn: c}
+	_, _, err := rawExecute.Handle(query)
+	if err != nil {
+		return c.markBadConn(err)
+	}
+	return nil
 }
 
 func (c *Connection) Query(query string, args []driver.Value) (driver.Rows, error) {
@@ -202,7 +231,11 @@ func (c *Connection) Query(query string, args []driver.Value) (driver.Rows, erro
 }
 
 func (c *Connection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	return nil, driver.ErrSkip
+	dargs, err := namedValueToValue(args)
+	if err != nil {
+		return nil, err
+	}
+	return c.Query(query, dargs)
 }
 
 func (c *Connection) ResetSession(ctx context.Context) error {
@@ -285,6 +318,8 @@ func (c *Connection) connectWithContext(ctx context.Context) error {
 		log.Printf("[ERROR] Failed to open database %q at %s: %v", c.cfg.DBName, c.cfg.Addr, err)
 		return fmt.Errorf("failed to open database %q: %w", c.cfg.DBName, util.PublicError(err))
 	}
+
+	c.exec("set environment sqlmode 'oracle'")
 
 	success = true
 	return nil

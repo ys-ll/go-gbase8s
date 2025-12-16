@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+const (
+	signPositive = 1  // 正数
+	signNegative = 0  // 负数
+	signNull     = -1 // 表示 NULL
+)
+
 func GetDecimalLength(collength int) (len int, precision int, scale int) {
 	scale = collength & 0xFF
 	precision = collength >> 8
@@ -28,7 +34,7 @@ func NewDecimal(src []byte) Decimal {
 	const decSize = 16
 	var d Decimal
 	if len(src) < 2 || (src[0] == 0 && src[1] == 0) {
-		d.Pos = -1
+		d.Pos = signNull
 		return d
 	}
 
@@ -38,9 +44,9 @@ func NewDecimal(src []byte) Decimal {
 	expByte := src[0]
 	digits := src[1:n]
 	if (expByte & 0x80) != 0 {
-		d.Pos = 1
+		d.Pos = signPositive
 	} else {
-		d.Pos = 0
+		d.Pos = signNegative
 		// 负数：补码还原  100 补码反转
 		digit := 100
 		tmp := make([]byte, len(digits))
@@ -85,10 +91,10 @@ func NewDecimal(src []byte) Decimal {
 }
 
 func (d Decimal) ToString() string {
+	if d.Pos == signNull { //nil
+		return ""
+	}
 	if d.Ndgts == 0 || len(d.Digits) == 0 {
-		if d.Pos == 0 {
-			return "-0"
-		}
 		return "0"
 	}
 
@@ -135,7 +141,7 @@ func (d Decimal) ToString() string {
 	} else {
 		result = intPart + "." + fracPart
 	}
-	if d.Pos == 0 {
+	if d.Pos == signNegative {
 		result = "-" + result
 	}
 	return result

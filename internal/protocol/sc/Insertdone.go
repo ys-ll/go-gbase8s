@@ -25,8 +25,8 @@ func (d *insertDoneResponse) DecodeMsg(conn util.Transport) (*protocol.InsertDon
 	resp := &protocol.InsertDoneResponse{
 		SqType:      constants.ProtocolType(binary.BigEndian.Uint16(buf[0:2])),
 		Sid:         binary.BigEndian.Uint16(buf[2:4]),
-		SerialID:    binary.BigEndian.Uint32(buf[4:12]),
-		RefSerialID: binary.BigEndian.Uint32(buf[12:20]),
+		SerialID:    binary.BigEndian.Uint64(buf[4:12]),
+		RefSerialID: binary.BigEndian.Uint64(buf[12:20]),
 	}
 	return resp, nil
 }

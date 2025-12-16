@@ -44,6 +44,7 @@ func (d *idescribeResponse) DecodeMsg(conn util.Transport) (*protocol.IdescRespo
 	if resp.FieldCnt > 0 {
 		resp.Fields = make([]protocol.IdescField, resp.FieldCnt)
 		for i := 0; i < int(resp.FieldCnt); i++ {
+			//conn.ReadN(1) // todo. 新版本协议bug //  00 7d   00 01    00 00 0d   00 00   00 80
 			fieldsBuf, err := conn.ReadN(2)
 			if err != nil {
 				return nil, util.Wrap("decode_idescribe", util.KindIO,

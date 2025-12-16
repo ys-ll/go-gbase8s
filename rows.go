@@ -12,7 +12,9 @@ import (
 )
 
 type rows struct {
-	stmt    *stmt
+	conn    *Connection
+	desc    *protocol.DescResponse
+	sid     uint16
 	columns []string
 	buffer  []*protocol.TupleResponse // 缓存 fetch 到的多行数据
 	index   int                       // 当前行在 buffer 中的索引
@@ -20,7 +22,7 @@ type rows struct {
 }
 
 func (r *rows) Columns() []string {
-	fields := r.stmt.desc.Fields
+	fields := r.desc.Fields
 	cols := make([]string, len(fields))
 	for i, f := range fields {
 		cols[i] = f.Name // 假设 FieldDesc 有 Name 字段
@@ -29,30 +31,25 @@ func (r *rows) Columns() []string {
 }
 
 func (r *rows) Close() (err error) {
-	if err = (&biz.Close{Conn: r.stmt.conn}).Handle(r.stmt.stmtID); err != nil {
-		return r.stmt.conn.markBadConn(err)
+	if err = (&biz.Close{Conn: r.conn}).Handle(r.sid); err != nil {
+		return r.conn.markBadConn(err)
 	}
-	r.stmt = nil
 	r.buffer = nil
 	return nil
 }
 
 func (r *rows) Next(dest []driver.Value) error {
-	if r.stmt == nil {
-		return fmt.Errorf("rows have been closed")
-	}
-
-	if r.stmt.conn == nil {
+	if r.conn == nil {
 		return fmt.Errorf("statement connection is nil")
 	}
 
-	if err := r.stmt.conn.error(); err != nil {
+	if err := r.conn.error(); err != nil {
 		return err
 	}
 
 	for len(r.buffer) == 0 && !r.done {
-		if data, err := (&biz.Fetch{Conn: r.stmt.conn}).Handle(r.stmt.stmtID, r.stmt.desc); err != nil {
-			return r.stmt.conn.markBadConn(err)
+		if data, err := (&biz.Fetch{Conn: r.conn}).Handle(r.sid, r.desc); err != nil {
+			return r.conn.markBadConn(err)
 		} else if len(data) == 0 {
 			r.done = true
 			return io.EOF
@@ -76,11 +73,11 @@ func (r *rows) Next(dest []driver.Value) error {
 }
 
 func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
-	if r.stmt == nil || r.stmt.desc == nil {
-		return fmt.Errorf("statement or descriptor is nil")
+	if r.desc == nil {
+		return fmt.Errorf("descriptor is nil")
 	}
 
-	fields := r.stmt.desc.Fields
+	fields := r.desc.Fields
 	if len(dest) != len(fields) {
 		return fmt.Errorf("column count mismatch: destination slice has %d elements, but query returns %d columns", len(dest), len(fields))
 	}
@@ -97,14 +94,14 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	var val driver.Value
 	var blobHeader []byte
 	offset := 0
-	parseTime := r.stmt.conn.cfg.ParseTime
+	parseTime := r.conn.cfg.ParseTime
 	for i, field := range fields {
 		if offset >= len(rawData) {
 			return fmt.Errorf("unexpected end of tuple data at column %d (offset: %d, data length: %d)", i, offset, len(rawData))
 		}
 		offset, val, blobHeader, err = parser.ParseField(rawData, field, offset, parseTime)
 		if err != nil {
-			return r.stmt.conn.markBadConn(err)
+			return r.conn.markBadConn(err)
 		}
 		if len(blobHeader) > 0 {
 			tmpBlob = append(tmpBlob, blobStruct{index: i, header: blobHeader})
@@ -113,8 +110,8 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	}
 
 	for _, blobx := range tmpBlob {
-		if data, err := (&biz.FetchBlob{Conn: r.stmt.conn}).Handle(r.stmt.stmtID, blobx.header); err != nil {
-			return r.stmt.conn.markBadConn(err)
+		if data, err := (&biz.FetchBlob{Conn: r.conn}).Handle(r.sid, blobx.header); err != nil {
+			return r.conn.markBadConn(err)
 		} else {
 			dest[blobx.index] = data
 		}

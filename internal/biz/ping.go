@@ -2,23 +2,25 @@
 package biz
 
 import (
+	"encoding/binary"
+
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-const pingMsg = "select 1 from dual"
+const pingMsg = " SELECT 1 FROM systables WHERE tabid = 1;"
 
 type Ping struct {
 	Conn util.Transport
 }
 
 func (p *Ping) Handle() error {
-	prepare := Prepare{
-		Conn: p.Conn,
-	}
-	_, _, err := prepare.Handle(pingMsg)
+	res, err := (&RawQuery{Conn: p.Conn}).Handle(pingMsg)
 	if err != nil {
-		return util.Wrap("ping_handle", util.KindProtocol,
-			"ping write failed", err, false, nil)
+		return util.Wrap("ping_handle", util.KindProtocol, "ping write failed", err, false, nil)
 	}
-	return nil
+
+	if len(res) == 1 && int(binary.BigEndian.Uint32(res[0])) == 1 {
+		return nil
+	}
+	return util.New("ping_handle", util.KindInternal, "ping get data failed")
 }

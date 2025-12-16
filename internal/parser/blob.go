@@ -3,6 +3,7 @@ package parser
 import (
 	"encoding/binary"
 
+	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -172,6 +173,5 @@ func readBlob(data []byte) (*tBlob, error) {
 
 // IsNull 检查BLOB是否为NULL
 func (t *tBlob) IsNull() bool {
-	const BLOBISNULL = 0x02
-	return (t.TbFlags & BLOBISNULL) != 0
+	return (t.TbFlags & constants.BLOB_NULL) != 0
 }

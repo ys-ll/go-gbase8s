@@ -152,6 +152,14 @@ func expectInsertDone() ResponseHandler {
 
 func expectXactStat() ResponseHandler {
 	return func(conn util.Transport) (protocol.PacketLoggable, error) {
+		sqTypeBytes, err := conn.PeekN(2)
+		if err != nil {
+			return nil, util.Wrap("expect_insertdone", util.KindIO, "failed to peek protocol type", err, false, nil)
+		}
+		if constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes)) != constants.SQ_XACTSTAT {
+			return &protocol.NilLogField{Name: ""}, nil
+		}
+
 		resp, err := sc.NewXactstatResp().DecodeMsg(conn)
 		if err != nil {
 			return nil, util.Wrap("expect_xact_stat", util.KindProtocol,

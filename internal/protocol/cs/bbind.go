@@ -2,6 +2,7 @@ package cs
 
 import (
 	"bytes"
+	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -13,6 +14,7 @@ type bbindMessage struct {
 	idesc    *protocol.IdescResponse
 	bbindCnt uint16
 	args     []any
+	blobIdx  []int
 }
 
 func NewBBindMsg(args []any, idesc *protocol.IdescResponse) *bbindMessage {
@@ -34,6 +36,7 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 		if sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT {
 			b.bbindCnt++
 			blobdata = append(blobdata, util.ToString(b.args[i]))
+			b.blobIdx = append(b.blobIdx, i)
 		}
 	}
 
@@ -66,8 +69,17 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 
 func (b *bbindMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
 	if b.bbindCnt != 0 {
+		var fieldAttrs []protocol.PacketAttribute
+		for i, v := range b.blobIdx {
+			val := util.ToString(b.args[v])
+			fieldAttrs = append(fieldAttrs, protocol.PacketAttribute{
+				Key:   fmt.Sprintf("%d) Field DataStat", i),
+				Value: fmt.Sprintf("<%d bytes of BLOB DATA> %d batch", len(util.ToString(val)), len(util.ToString(val))/BLOB_BUF_SIZE+1),
+			})
+		}
 		return b.sqType.String(), []protocol.PacketAttribute{
 			{Key: "BlobFieldCnt", Value: b.bbindCnt},
+			{Key: "# SQ_BLOB", Value: fieldAttrs},
 		}
 	}
 	return b.sqType.String(), []protocol.PacketAttribute{

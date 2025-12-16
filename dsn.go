@@ -30,9 +30,9 @@ type Config struct {
 	GbasedbtServer string
 
 	// boolean fields
-	Delimident    bool
-	ParseTime     bool
-	EnableLogMode bool
+	Delimident bool
+	ParseTime  bool
+	EnableLog  bool
 }
 
 func NewConfig() *Config {
@@ -134,26 +134,26 @@ func parseParams(cfg *Config, params string) (err error) {
 		case "timeout":
 			cfg.Timeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for timeout parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid duration format for timeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
 			}
 		// I/O read Timeout
 		case "readtimeout":
 			cfg.ReadTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for readtimeout parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid duration format for readtimeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
 			}
 		// I/O write Timeout
 		case "writetimeout":
 			cfg.WriteTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
 			}
 
-		case "enablelogmode":
+		case "log":
 			var isBool bool
-			cfg.EnableLogMode, isBool = readBool(value)
+			cfg.EnableLog, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid boolean value for enablelogmode parameter: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("invalid boolean value for log parameter: %s (expected true/false/1/0)", value)
 			}
 		default: // 保留原始 key
 			val, err := url.QueryUnescape(value)

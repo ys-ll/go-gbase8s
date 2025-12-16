@@ -77,3 +77,10 @@ func NewCmmtworkMsg() *cmmtworkMessage {
 	return &cmmtworkMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CMMTWORK}}
 }
 
+type exselectMessage struct {
+	base.BaseMessage
+}
+
+func NewExselectMsg() *exselectMessage {
+	return &exselectMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXSELECT}}
+}

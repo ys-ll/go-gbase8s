@@ -12,7 +12,8 @@ import (
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseTime bool) (newOffset int, val driver.Value, blobHeader []byte, err error) {
+func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseTime bool) (newOffset int,
+	val driver.Value, blobHeader []byte, err error) {
 	var sqtype int
 	sqtype = constants.UdtConv(int(field.Type), field.ExtInfo.ExtID)
 	if sqtype == int(field.Type) {
@@ -26,7 +27,11 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, constants.SIZSMINT, len(rawData)-offset)
 		}
 		u := binary.BigEndian.Uint16(rawData[offset : offset+constants.SIZSMINT])
-		val = int64(int16(u))
+		if u == constants.SMALLINT_NULL {
+			val = nil
+		} else {
+			val = int64(int16(u))
+		}
 		offset += constants.SIZSMINT
 
 	case constants.SQLINT, constants.SQLSERIAL:
@@ -36,7 +41,11 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, constants.SIZINT, len(rawData)-offset)
 		}
 		u := binary.BigEndian.Uint32(rawData[offset : offset+constants.SIZINT])
-		val = int64(int32(u))
+		if u == constants.INTEGER_NULL {
+			val = nil
+		} else {
+			val = int64(int32(u))
+		}
 		offset += constants.SIZINT
 
 	case constants.SQLBIGINT, constants.SQLBIGSERIAL:
@@ -46,7 +55,11 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, constants.SIZBIGINT, len(rawData)-offset)
 		}
 		u := binary.BigEndian.Uint64(rawData[offset : offset+constants.SIZBIGINT])
-		val = int64(u)
+		if u == constants.BIGINT_NULL {
+			val = nil
+		} else {
+			val = int64(u)
+		}
 		offset += constants.SIZBIGINT
 
 	case constants.SQLINT8, constants.SQLSERIAL8:
@@ -61,9 +74,12 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		high := binary.BigEndian.Uint32(rawData[offset+6 : offset+10])
 		// 合并成完整 64 位数
 		value := (uint64(high) << 32) | uint64(low)
-		if sign == 0xFFFF { // 判断符号
+		switch sign { // 判断符号
+		case constants.INT8_NULL_FLAG:
+			val = nil
+		case constants.INT8_NEGA_FLAG:
 			val = -int64(value)
-		} else {
+		default:
 			val = int64(value)
 		}
 		offset += constants.SIZINT8
@@ -75,7 +91,11 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, constants.SIZSMFLOAT, len(rawData)-offset)
 		}
 		d1Bits := binary.BigEndian.Uint32(rawData[offset : offset+int(constants.SIZSMFLOAT)])
-		val = math.Float32frombits(d1Bits)
+		if d1Bits == constants.FLOAT32_NULL {
+			val = nil
+		} else {
+			val = math.Float32frombits(d1Bits)
+		}
 		offset += int(constants.SIZSMFLOAT)
 
 	case constants.SQLFLOAT:
@@ -85,7 +105,11 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, constants.SIZFLOAT, len(rawData)-offset)
 		}
 		d1Bits := binary.BigEndian.Uint64(rawData[offset : offset+int(constants.SIZFLOAT)])
-		val = math.Float64frombits(d1Bits)
+		if d1Bits == constants.FLOAT64_NULL {
+			val = nil
+		} else {
+			val = math.Float64frombits(d1Bits)
+		}
 		offset += int(constants.SIZFLOAT)
 
 	case constants.SQLMONEY, constants.SQLDECIMAL:
@@ -95,7 +119,12 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated decimal/money data for column %s (need %d bytes, got %d)",
 				field.Name, decLen, len(rawData)-offset)
 		}
-		val = util.NewDecimal(rawData[offset : offset+decLen]).ToString()
+		valDec := util.NewDecimal(rawData[offset : offset+decLen]).ToString()
+		if len(valDec) == 0 {
+			val = nil
+		} else {
+			val = valDec
+		}
 		offset += decLen
 
 	case constants.SQLDTIME, constants.SQLINTERVAL:
@@ -107,25 +136,26 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated dtime/interval data for column %s (need %d bytes, got %d)",
 				field.Name, dtLen, len(rawData)-offset)
 		}
-		gdt := util.GDateTime{}
-		layout, dtpos, fracpos := gdt.GetLayout(high, low)
-		dtVal := gdt.DeciConvDtVal(deciVal, dtpos, fracpos)
-		if sqtype == constants.SQLINTERVAL {
-			val = gdt.SplitDatetimeField(high, low, dtVal, true)
+		if len(deciVal) == 0 {
+			val = nil
 		} else {
-			if parseTime {
-				val, err = time.Parse(layout, dtVal)
-				if err != nil {
-					return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol,
-						"failed to parse datetime value", err, false, map[string]interface{}{
-							"layout": layout,
-							"value":  dtVal,
-							"column": field.Name,
-						})
-
-				}
+			gdt := util.GDateTime{}
+			layout, dtpos, fracpos := gdt.GetLayout(high, low)
+			dtVal := gdt.DeciConvDtVal(deciVal, dtpos, fracpos)
+			if sqtype == constants.SQLINTERVAL {
+				val = gdt.SplitDatetimeField(high, low, dtVal, true)
 			} else {
-				val = gdt.SplitDatetimeField(high, low, dtVal, false)
+				if parseTime {
+					val, err = time.Parse(layout, dtVal)
+					if err != nil {
+						return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol,
+							"failed to parse datetime value", err, false, map[string]interface{}{
+								"layout": layout, "value": dtVal, "column": field.Name,
+							})
+					}
+				} else {
+					val = gdt.SplitDatetimeField(high, low, dtVal, false)
+				}
 			}
 		}
 		offset += dtLen
@@ -137,9 +167,13 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated date data for column %s (need %d bytes, got %d)",
 				field.Name, dateLen, len(rawData)-offset)
 		}
-		val = (util.GDate{}).ParseDate(rawData[offset : offset+dateLen])
-		if !parseTime {
-			val = val.(time.Time).Format(constants.LayoutDate)
+		if binary.BigEndian.Uint32(rawData[offset:offset+dateLen]) == constants.INTEGER_NULL {
+			val = nil
+		} else {
+			val = (util.GDate{}).ParseDate(rawData[offset : offset+dateLen])
+			if !parseTime {
+				val = val.(time.Time).Format(constants.LayoutDate)
+			}
 		}
 		offset += dateLen
 
@@ -150,7 +184,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated bool length for column %s (need %d bytes, got %d)",
 				field.Name, BOOL_NULL_LEN, len(rawData)-offset)
 		}
-		if rawData[offset] != 0 {
+		if rawData[offset] == constants.BOOL_FIRST_FLAG_NULL {
 			val = nil
 			offset += BOOL_NULL_LEN
 		} else {
@@ -179,6 +213,9 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				field.Name, length, len(rawData)-offset)
 		}
 		val = string(rawData[offset : offset+length])
+		if val == constants.CHAR_NULL {
+			val = nil
+		}
 		offset += length
 
 	case constants.SQLLVARCHAR:
@@ -190,7 +227,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated lvarchar length for column %s (need %d bytes, got %d)",
 				field.Name, LVARCHAR_NULL_LEN, len(rawData)-offset)
 		}
-		if rawData[offset] != 0 { // NULL判断
+		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
 			val = nil
 			offset += LVARCHAR_NULL_LEN
 		} else { // 有值，继续读取长度
@@ -218,26 +255,32 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 				"truncated char data for column %s (need %d bytes, got %d)",
 				field.Name, length, len(rawData)-offset)
 		}
-		originVal := string(rawData[offset : offset+length])
-		val = strings.TrimRight(originVal, " ")
+		if string(rawData[offset:offset+1]) == constants.CHAR_NULL {
+			val = nil
+		} else {
+			originVal := string(rawData[offset : offset+length])
+			val = strings.TrimRight(originVal, " ")
+		}
 		offset += length
 
 	case constants.SQLTEXT, constants.SQLBYTES: //blob
-		blobSize := 64
-		if len(rawData) < offset+blobSize {
+		if len(rawData) < offset+constants.SIZTEXT {
 			return offset, nil, nil, util.Newf("parse_char", util.KindProtocol,
 				"truncated char data for column %s (need %d bytes, got %d)",
-				field.Name, blobSize, len(rawData)-offset)
+				field.Name, constants.SIZTEXT, len(rawData)-offset)
 		}
-		blobStruct, err := readBlob(rawData[offset : offset+blobSize])
-
+		blobStruct, err := readBlob(rawData[offset : offset+constants.SIZTEXT])
 		if err != nil {
 			return offset, nil, nil, util.Wrap("parse_field", util.KindInternal,
 				"error parsing blob data error", err, false, nil)
 		}
-		blobHeader = blobStruct.Serialize()
+		if blobStruct.IsNull() {
+			val = nil
+		} else {
+			blobHeader = blobStruct.Serialize()
+		}
+		offset += constants.SIZTEXT
 
-	// TODO: 根据你的协议解析数字 其他类型
 	default:
 		return offset, nil, nil, util.Newf("parse_field", util.KindInternal,
 			"unsupported column type %v for field %s", field.Type, field.Name)
