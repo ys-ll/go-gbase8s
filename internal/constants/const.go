@@ -109,7 +109,7 @@ const (
 	SIZBIGINT    = 8
 	SIZBIGSERIAL = 8
 
-	SIZCOLL     = unsafe.Sizeof(struct{}{}) // todo ifx_collection_t 的大小
+	SIZCOLL     = unsafe.Sizeof(struct{}{})
 	SIZESET     = SIZCOLL
 	SIZMULTISET = SIZCOLL
 	SIZLIST     = SIZCOLL
@@ -117,7 +117,7 @@ const (
 	SIZORA_NT   = SIZCOLL
 	SIZORA_AA   = SIZCOLL
 	SIZORA_VA   = SIZCOLL
-	SIZQREF     = unsafe.Sizeof(struct{}{}) // todo ifx_ref_t 的大小
+	SIZQREF     = unsafe.Sizeof(struct{}{})
 
 	SIZTEXT = 64
 )
@@ -136,6 +136,7 @@ func ISSQLTYPE(t int) bool {
 }
 
 func IsSimpleType(t int) bool {
+	t = MASKNONULL(t)
 	if t == SQLVCHAR2 || t == SQLNVCHAR2 || t == SQLUNKNOWN {
 		return true
 	}

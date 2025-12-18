@@ -23,8 +23,7 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) (*protocol.TupleResponse,
 	// 读取 header
 	headerBuf, err := readFully(conn, 6)
 	if err != nil {
-		return nil, util.Wrap("decode_tuple", util.KindIO,
-			"failed to read tuple header", err, false, nil)
+		return nil, util.Wrap("decode_tuple", util.KindIO, "failed to read tuple header", err)
 	}
 
 	resp := &protocol.TupleResponse{
@@ -36,8 +35,7 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) (*protocol.TupleResponse,
 	// 检查长度是否合理，防止内存爆炸
 	const maxTupleLen = 100 * 1024 * 1024 // 100MB 上限
 	if resp.TupleLen > maxTupleLen {
-		return nil, util.Newf("decode_tuple", util.KindInternal,
-			"tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
+		return nil, util.Newf("decode_tuple", util.KindInternal, "tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
 	}
 
 	paddedLen := resp.TupleLen
@@ -48,10 +46,7 @@ func (t *tupleResponse) DecodeMsg(conn util.Transport) (*protocol.TupleResponse,
 	// 关键：确保完整读取
 	fieldsData, err := readFully(conn, int(paddedLen))
 	if err != nil {
-		return nil, util.Wrap("decode_tuple", util.KindIO,
-			"failed to read fields data", err, false, map[string]interface{}{
-				"expected_length": paddedLen,
-			})
+		return nil, util.Wrap("decode_tuple", util.KindIO, "failed to read fields data", err)
 	}
 	resp.FieldsData = fieldsData[:resp.TupleLen]
 	return resp, nil
@@ -69,15 +64,10 @@ func readFully(conn util.Transport, n int) ([]byte, error) {
 		// 假设你的 Transport 有底层 Reader
 		chunk, err := conn.ReadN(n - read)
 		if err != nil {
-			return nil, util.Wrap("read_fully", util.KindIO,
-				"failed to read data chunk", err, false, map[string]interface{}{
-					"read_bytes":     read,
-					"expected_bytes": n,
-				})
+			return nil, util.Wrap("read_fully", util.KindIO, "failed to read data chunk", err)
 		}
 		if len(chunk) == 0 {
-			return nil, util.Newf("read_fully", util.KindIO,
-				"unexpected EOF: read %d/%d bytes", read, n)
+			return nil, util.Newf("read_fully", util.KindIO, "unexpected EOF: read %d/%d bytes", read, n)
 		}
 		copy(buf[read:], chunk)
 		read += len(chunk)

@@ -18,8 +18,7 @@ func NewXactstatResp() *xactstatResponse {
 func (x *xactstatResponse) DecodeMsg(conn util.Transport) (*protocol.XactstatResponse, error) {
 	buf, err := conn.ReadN(6)
 	if err != nil {
-		return nil, util.Wrap("decode_xactstat", util.KindIO,
-			"failed to read xactstat response data", err, false, nil)
+		return nil, util.Wrap("decode_xactstat", util.KindIO, "failed to read xactstat response data", err)
 	}
 	resp := &protocol.XactstatResponse{
 		SqType:   constants.SQ_XACTSTAT,

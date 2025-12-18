@@ -18,8 +18,7 @@ func (h *Handshake) Handle() error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("handshake_handle", util.KindProtocol,
-			"failed to execute protocols handshake", err, false, nil)
+		return util.Wrap("handshake_handle", util.KindProtocol, "failed to execute protocols handshake", err)
 	}
 
 	err = NewPipeline(h.Conn).ExecuteSimple(
@@ -27,8 +26,7 @@ func (h *Handshake) Handle() error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("handshake_handle", util.KindProtocol,
-			"failed to execute info handshake", err, false, nil)
+		return util.Wrap("handshake_handle", util.KindProtocol, "failed to execute info handshake", err)
 	}
 	return nil
 }

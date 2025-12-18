@@ -19,8 +19,7 @@ func (d *doneResponse) DecodeMsg(conn util.Transport) (*protocol.DoneResponse, e
 	// 一次性读取所有字段：[sqType(2)] + warningCode(2) + rows(4) + rowid(4) + serial(4)
 	buf, err := conn.ReadN(14)
 	if err != nil {
-		return nil, util.Wrap("decode_done", util.KindIO,
-			"failed to read done response data", err, false, nil)
+		return nil, util.Wrap("decode_done", util.KindIO, "failed to read done response data", err)
 	}
 	resp := &protocol.DoneResponse{
 		SqType:      constants.SQ_DONE,

@@ -22,7 +22,7 @@ func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err 
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err, false, nil)
+		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 	var refSerialID, serialID int64

@@ -5,33 +5,35 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"time"
 
 	"github.com/maktub/go-gbase8s/internal/biz"
+	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/parser"
 	"github.com/maktub/go-gbase8s/internal/protocol"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type rows struct {
-	conn    *Connection
-	desc    *protocol.DescResponse
-	sid     uint16
-	columns []string
-	buffer  []*protocol.TupleResponse // 缓存 fetch 到的多行数据
-	index   int                       // 当前行在 buffer 中的索引
-	done    bool
+	conn   *Connection
+	desc   *protocol.DescResponse
+	buffer []*protocol.TupleResponse // 缓存 fetch 到的多行数据
+	sid    uint16
+	index  int // 当前行在 buffer 中的索引
+	done   bool
 }
 
 func (r *rows) Columns() []string {
 	fields := r.desc.Fields
 	cols := make([]string, len(fields))
 	for i, f := range fields {
-		cols[i] = f.Name // 假设 FieldDesc 有 Name 字段
+		cols[i] = f.Name
 	}
 	return cols
 }
 
-func (r *rows) Close() (err error) {
-	if err = (&biz.Close{Conn: r.conn}).Handle(r.sid); err != nil {
+func (r *rows) Close() error {
+	if err := (&biz.Close{Conn: r.conn}).Handle(r.sid); err != nil {
 		return r.conn.markBadConn(err)
 	}
 	r.buffer = nil
@@ -47,16 +49,18 @@ func (r *rows) Next(dest []driver.Value) error {
 		return err
 	}
 
-	for len(r.buffer) == 0 && !r.done {
-		if data, err := (&biz.Fetch{Conn: r.conn}).Handle(r.sid, r.desc); err != nil {
+	for (len(r.buffer) == 0 || r.index >= len(r.buffer)) && !r.done {
+		data, err := (&biz.Fetch{Conn: r.conn}).Handle(r.sid, r.desc)
+		if err != nil {
 			return r.conn.markBadConn(err)
-		} else if len(data) == 0 {
+		}
+		if len(data) == 0 { // 没有更多数据
 			r.done = true
 			return io.EOF
-		} else {
-			r.buffer = data
-			r.index = 0
 		}
+		// 更新缓冲区
+		r.buffer = data
+		r.index = 0
 	}
 
 	if r.done || r.index >= len(r.buffer) {
@@ -66,10 +70,9 @@ func (r *rows) Next(dest []driver.Value) error {
 	tuple := r.buffer[r.index]
 	r.index++
 	if tuple == nil {
-		return fmt.Errorf("encountered nil tuple at index %d", r.index-1)
+		return io.ErrUnexpectedEOF
 	}
 	return r.parseTuple(tuple.FieldsData, dest) // 通用解析！
-
 }
 
 func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
@@ -79,7 +82,7 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 
 	fields := r.desc.Fields
 	if len(dest) != len(fields) {
-		return fmt.Errorf("column count mismatch: destination slice has %d elements, but query returns %d columns", len(dest), len(fields))
+		return fmt.Errorf("column count mismatch: expected %d, got %d", len(fields), len(dest))
 	}
 
 	if rawData == nil {
@@ -97,7 +100,7 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	parseTime := r.conn.cfg.ParseTime
 	for i, field := range fields {
 		if offset >= len(rawData) {
-			return fmt.Errorf("unexpected end of tuple data at column %d (offset: %d, data length: %d)", i, offset, len(rawData))
+			return fmt.Errorf("unexpected end of tuple data at column %d (offset:%d,len:%d)", i, offset, len(rawData))
 		}
 		offset, val, blobHeader, err = parser.ParseField(rawData, field, offset, parseTime)
 		if err != nil {
@@ -110,37 +113,75 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	}
 
 	for _, blobx := range tmpBlob {
-		if data, err := (&biz.FetchBlob{Conn: r.conn}).Handle(r.sid, blobx.header); err != nil {
+		data, err := (&biz.FetchBlob{Conn: r.conn}).Handle(r.sid, blobx.header)
+		if err != nil {
 			return r.conn.markBadConn(err)
-		} else {
-			dest[blobx.index] = data
 		}
+		dest[blobx.index] = data
 	}
-
 	return nil
 }
 
-func (r *rows) HasNextResultSet() (b bool) {
-	panic("not implemented") // TODO: Implement
-}
-
 func (r *rows) ColumnTypeDatabaseTypeName(i int) string {
-	panic("not implemented") // TODO: Implement
+	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+		return ""
+	}
+	typeName, _ := constants.TypeNameAndNullable(r.desc.Fields[i].Type)
+	return typeName
 }
 
 func (r *rows) ColumnTypeLength(i int) (length int64, ok bool) {
-	panic("not implemented") // TODO: Implement
+	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+		return 0, false
+	}
 
+	return int64(r.desc.Fields[i].Len), true
 }
 
 func (r *rows) ColumnTypeNullable(i int) (nullable, ok bool) {
-	panic("not implemented") // TODO: Implement
+	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+		return false, false
+	}
+	_, nullable = constants.TypeNameAndNullable(r.desc.Fields[i].Type)
+	return nullable, true
 }
 
-func (r *rows) ColumnTypePrecisionScale(i int) (int64, int64, bool) {
-	panic("not implemented") // TODO: Implement
+func (r *rows) ColumnTypePrecisionScale(i int) (precision, scale int64, ok bool) {
+	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+		return 0, 0, false
+	}
+	switch r.ColumnTypeDatabaseTypeName(i) {
+	case "SMALLFLOAT", "FLOAT", "DOUBLE", "DECIMAL", "MONEY":
+		_, precision, scale := util.GetDecimalLength(int(r.desc.Fields[i].Len))
+		return int64(precision), int64(scale), true
+	}
+	return 0, 0, false
 }
 
 func (r *rows) ColumnTypeScanType(i int) reflect.Type {
-	panic("not implemented") // TODO: Implement
+	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+		return reflect.TypeOf(nil)
+	}
+
+	switch r.ColumnTypeDatabaseTypeName(i) {
+	case "CHAR", "NCHAR", "VARCHAR", "VARCHAR2", "NVARCHAR", "NVARCHAR2", "LVARCHAR", "TEXT":
+		return reflect.TypeOf("")
+	case "SMALLINT", "INTEGER", "INT", "BIGINT", "INT8", "BIGSERIAL", "SERIAL8", "SERIAL":
+		return reflect.TypeOf(int64(0))
+	case "SMALLFLOAT", "FLOAT", "DOUBLE", "DECIMAL", "MONEY":
+		return reflect.TypeOf(float64(0))
+	case "DATE", "DATETIME", "INTERVAL":
+		if r.conn.cfg.ParseTime {
+			return reflect.TypeOf(time.Time{})
+		}
+		return reflect.TypeOf("")
+	case "BOOL":
+		return reflect.TypeOf(false)
+	default: //  "BYTES",
+		return reflect.TypeOf([]byte{})
+	}
+}
+
+func (r *rows) HasNextResultSet() (b bool) {
+	return false
 }

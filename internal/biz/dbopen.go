@@ -18,10 +18,7 @@ func (d *DBOpen) Handle(dbname string) error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("dbopen_handle", util.KindProtocol,
-			"failed to execute database open", err, false, map[string]interface{}{
-				"database_name": dbname,
-			})
+		return util.Wrap("dbopen_handle", util.KindProtocol, "failed to execute database open", err)
 	}
 	return nil
 }

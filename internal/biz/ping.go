@@ -16,7 +16,7 @@ type Ping struct {
 func (p *Ping) Handle() error {
 	res, err := (&RawQuery{Conn: p.Conn}).Handle(pingMsg)
 	if err != nil {
-		return util.Wrap("ping_handle", util.KindProtocol, "ping write failed", err, false, nil)
+		return util.Wrap("ping_handle", util.KindProtocol, "ping write failed", err)
 	}
 
 	if len(res) == 1 && int(binary.BigEndian.Uint32(res[0])) == 1 {

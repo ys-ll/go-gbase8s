@@ -23,12 +23,10 @@ func NewFetchBlobMsg(blobHeader []byte) *fetchBlobMessage {
 func (f *fetchBlobMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(f.sqType)); err != nil {
-		return nil, util.Wrap("encode_fetch_blob", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_fetch_blob", util.KindIO, "failed to write message type", err)
 	}
 	if _, err := util.WriteBytes(&buf, f.headerBuffer); err != nil {
-		return nil, util.Wrap("encode_fetch_blob", util.KindIO,
-			"failed to write padding", err, false, nil)
+		return nil, util.Wrap("encode_fetch_blob", util.KindIO, "failed to write padding", err)
 	}
 	return buf.Bytes(), nil
 }

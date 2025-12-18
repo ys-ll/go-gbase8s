@@ -24,7 +24,7 @@ func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("raw_query_handle", util.KindProtocol, "failed to execute query", err, false, nil)
+		return nil, util.Wrap("raw_query_handle", util.KindProtocol, "failed to execute query", err)
 	}
 
 	var descResp *protocol.DescResponse
@@ -46,7 +46,6 @@ func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 		}
 		return res, nil
 	} else {
-		return nil, util.New("raw_query_handle", util.KindTypeMismatch,
-			"unexpected response type, expected *protocol.DescResponse or *protocol.TupleList")
+		return nil, util.New("raw_query_handle", util.KindTypeMismatch, "unexpected response type, expected *protocol.DescResponse or *protocol.TupleList")
 	}
 }

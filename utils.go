@@ -50,3 +50,11 @@ func printHexDump(data []byte) {
 		fmt.Println()
 	}
 }
+
+// 自定义min函数（针对int类型，适配你的len场景）
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

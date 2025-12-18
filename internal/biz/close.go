@@ -19,10 +19,7 @@ func (c *Close) Handle(stmtID uint16) error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("close_handle", util.KindProtocol,
-			"failed to execute close statement", err, false, map[string]interface{}{
-				"stmt_id": stmtID,
-			})
+		return util.Wrap("close_handle", util.KindProtocol, "failed to execute close statement", err)
 	}
 	return nil
 }

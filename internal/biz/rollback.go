@@ -18,8 +18,7 @@ func (r *Rollback) Handle() error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("rollback_handle", util.KindProtocol,
-			"failed to execute rollback", err, false, nil)
+		return util.Wrap("rollback_handle", util.KindProtocol, "failed to execute rollback", err)
 	}
 	return nil
 }

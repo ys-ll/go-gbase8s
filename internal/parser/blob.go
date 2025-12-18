@@ -103,8 +103,7 @@ func (t *tBlob) Serialize() []byte {
 // ReadBlob 从字节数组中读取BLOB结构
 func readBlob(data []byte) (*tBlob, error) {
 	if len(data) < BLOB_SIZE {
-		return nil, util.Newf("read_blob", util.KindProtocol,
-			"data too short: need %d bytes, got %d", BLOB_SIZE, len(data))
+		return nil, util.Newf("read_blob", util.KindProtocol, "data too short: need %d bytes, got %d", BLOB_SIZE, len(data))
 	}
 
 	blob := &tBlob{}

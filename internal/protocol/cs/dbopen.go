@@ -30,18 +30,13 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 func (d *dbOpenMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(d.sqType)); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write message type", err)
 	}
 	if err := util.WritePadLenBlkStr(&buf, d.dbname); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO,
-			"failed to write database name", err, false, map[string]interface{}{
-				"dbname": d.dbname,
-			})
+		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write database name", err)
 	}
 	if err := util.WriteUShort(&buf, uint16(d.exclusive)); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO,
-			"failed to write exclusive flag", err, false, nil)
+		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write exclusive flag", err)
 	}
 	return buf.Bytes(), nil
 }

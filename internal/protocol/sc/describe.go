@@ -24,8 +24,7 @@ func (d *describeResponse) DecodeMsg(conn util.Transport) (*protocol.DescRespons
 	// 一次性读取固定头部字段: [sqType(2)]+ stmtType(2) + stmtID(2) + eCost(4) + tupleSize(4) + output(2) + tableSize(4) = 18字节
 	headerBuf, err := conn.ReadN(18)
 	if err != nil {
-		return nil, util.Wrap("decode_describe", util.KindIO,
-			"failed to read describe response header", err, false, nil)
+		return nil, util.Wrap("decode_describe", util.KindIO, "failed to read describe response header", err)
 	}
 
 	resp := &protocol.DescResponse{
@@ -41,11 +40,7 @@ func (d *describeResponse) DecodeMsg(conn util.Transport) (*protocol.DescRespons
 	if resp.Output > 0 {
 		data, err := getPrintFields(conn, resp.Output, resp.TableSize)
 		if err != nil {
-			return nil, util.Wrap("decode_describe", util.KindIO, "failed to get print fields",
-				err, false, map[string]interface{}{
-					"output_count": resp.Output,
-					"table_size":   resp.TableSize,
-				})
+			return nil, util.Wrap("decode_describe", util.KindIO, "failed to get print fields", err)
 		}
 		resp.Fields = data
 	}
@@ -62,11 +57,7 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 		// 计算字段描述数据总长度: 每个字段包含 fieldIdx(4) + fieldOffset(4) + fieldType(2) + (extended) + fieldLen(4)
 		fieldsDescBuf, err := conn.ReadN(10)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO,
-				"failed to read fields description", err, false, map[string]interface{}{
-					"field_index": i,
-					"field_count": fieldCnt,
-				})
+			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read fields description", err)
 		}
 		resField[i] = protocol.DescFieldInfo{
 			Idx:    binary.BigEndian.Uint32(fieldsDescBuf[0:4]),
@@ -75,22 +66,16 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 		}
 
 		if !constants.IsSimpleType(int(resField[i].Type)) {
-			ext, err := getTypeExtInfo(conn, i)
+			ext, err := getTypeExtInfo(conn)
 			if err != nil {
-				return nil, util.Wrap("get_print_fields", util.KindIO,
-					"failed to get extType info", err, false, map[string]interface{}{
-						"field_index": i,
-					})
+				return nil, util.Wrap("get_print_fields", util.KindIO, "failed to get extType info", err)
 			}
 			resField[i].ExtInfo = ext
 		}
 
 		lenBuf, err := conn.ReadN(4)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO,
-				"failed to read field length", err, false, map[string]interface{}{
-					"field_index": i,
-				})
+			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read field length", err)
 		}
 		resField[i].Len = binary.BigEndian.Uint32(lenBuf)
 
@@ -111,11 +96,7 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 	for k, v := range offsetArr {
 		fieldName, err := conn.ReadN(int(v))
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO,
-				"failed to read field name", err, false, map[string]interface{}{
-					"field_index": k,
-					"name_length": v,
-				})
+			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read field name", err)
 		}
 		resField[k].Name = strings.TrimRight(string(fieldName), "\x00")
 	}
@@ -123,31 +104,24 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 	if nameTotal%2 != 0 {
 		_, err := conn.ReadN(1)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO,
-				"failed to read padding byte", err, false, nil)
+			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read padding byte", err)
 		}
 	}
 	return resField, nil
 }
 
-func getTypeExtInfo(conn util.Transport, i int) (protocol.DescExtInfo, error) {
+func getTypeExtInfo(conn util.Transport) (protocol.DescExtInfo, error) {
 	var result protocol.DescExtInfo
 	// 复杂类型，举例：扩展ID(4) + ownerNameLen(2) + ownerName + extTypeNameLen(2) + extTypeName + ... + Len(4)
 	extIDBuf, err := conn.ReadN(4) // 扩展ID
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read extID", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extID", err)
 	}
 	extID := binary.BigEndian.Uint32(extIDBuf)
 
 	ownerNameLenBuf, err := conn.ReadN(2) // Owner Name Length & Owner Name
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read ownerNameLen", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerNameLen", err)
 	}
 	ownerNameLen := binary.BigEndian.Uint16(ownerNameLenBuf)
 	var ownerName string
@@ -158,21 +132,14 @@ func getTypeExtInfo(conn util.Transport, i int) (protocol.DescExtInfo, error) {
 		}
 		ownerNameBuf, err := conn.ReadN(int(ownerNameLen))
 		if err != nil {
-			return result, util.Wrap("get_type_ext_info", util.KindIO,
-				"failed to read ownerName", err, false, map[string]interface{}{
-					"field_index": i,
-					"name_length": ownerNameLen,
-				})
+			return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
 		}
 		ownerName = string(ownerNameBuf[0:orilen])
 	}
 
 	extTypeNameLenBuf, err := conn.ReadN(2) // Extended Type Name Length & Extended Type Name
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read extTypeNameLen", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeNameLen", err)
 	}
 	extTypeNameLen := binary.BigEndian.Uint16(extTypeNameLenBuf)
 	var extTypeName string
@@ -183,39 +150,26 @@ func getTypeExtInfo(conn util.Transport, i int) (protocol.DescExtInfo, error) {
 		}
 		extTypeNameBuf, err := conn.ReadN(int(extTypeNameLen))
 		if err != nil {
-			return result, util.Wrap("get_type_ext_info", util.KindIO,
-				"failed to read extTypeName", err, false, map[string]interface{}{
-					"field_index": i,
-					"name_length": extTypeNameLen,
-				})
+			return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeName", err)
 		}
 		extTypeName = string(extTypeNameBuf[0:orilen])
 	}
 
 	passByRefFlagBuf, err := conn.ReadN(2) // Pass By Reference Flag
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read Pass By Reference Flag", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Pass By Reference Flag", err)
 	}
 	passByRefFlag := binary.BigEndian.Uint16(passByRefFlagBuf)
 
 	alignmentBuf, err := conn.ReadN(2) // Alignment
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read Alignment", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Alignment", err)
 	}
 	alignment := binary.BigEndian.Uint16(alignmentBuf)
 
 	sourceTypeBuf, err := conn.ReadN(4) // Source Type for Distinct Type
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO,
-			"failed to read Source Type for Distinct Type", err, false, map[string]interface{}{
-				"field_index": i,
-			})
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Source Type for Distinct Type", err)
 	}
 	sourceType := binary.BigEndian.Uint32(sourceTypeBuf)
 

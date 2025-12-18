@@ -22,9 +22,7 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err, false, map[string]interface{}{
-			"stmt_id": stmtID,
-		})
+		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 	var refSerialID, serialID int64

@@ -17,8 +17,7 @@ func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
 	// 读取数据长度
 	buf, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_blob_data", util.KindIO,
-			"failed to read blob data length", err, false, nil)
+		return nil, util.Wrap("decode_blob_data", util.KindIO, "failed to read blob data length", err)
 	}
 
 	dataLen := binary.BigEndian.Uint16(buf[0:2])
@@ -32,10 +31,7 @@ func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
 	}
 	data, err := conn.ReadN(int(dataLen))
 	if err != nil {
-		return nil, util.Wrap("decode_blob_data", util.KindIO,
-			"failed to read blob data", err, false, map[string]interface{}{
-				"expected_length": dataLen,
-			})
+		return nil, util.Wrap("decode_blob_data", util.KindIO, "failed to read blob data", err)
 	}
 
 	return data[:originLen], nil

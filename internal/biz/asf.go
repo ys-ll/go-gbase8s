@@ -15,8 +15,7 @@ func (a *ASF) Handle() error {
 	pf := &a.PF
 	msgPF, err := pf.EncodeReq()
 	if err != nil {
-		return util.Wrap("asf_handle", util.KindProtocol,
-			"failed to encode PF request", err, false, nil)
+		return util.Wrap("asf_handle", util.KindProtocol, "failed to encode PF request", err)
 	}
 
 	sl := &asf.SL{}
@@ -25,20 +24,17 @@ func (a *ASF) Handle() error {
 	msg := append(msgSL, msgPF...)
 	err = a.Conn.WriteMessage(msg)
 	if err != nil {
-		return util.Wrap("asf_handle", util.KindIO,
-			"failed to write message", err, false, nil)
+		return util.Wrap("asf_handle", util.KindIO, "failed to write message", err)
 	}
 
 	_, err = sl.DecodeResp(a.Conn)
 	if err != nil {
-		return util.Wrap("asf_handle", util.KindProtocol,
-			"failed to decode SL response", err, false, nil)
+		return util.Wrap("asf_handle", util.KindProtocol, "failed to decode SL response", err)
 	}
 
 	_, err = pf.DecodeResp(a.Conn)
 	if err != nil {
-		return util.Wrap("asf_handle", util.KindProtocol,
-			"failed to decode PF response", err, false, nil)
+		return util.Wrap("asf_handle", util.KindProtocol, "failed to decode PF response", err)
 	}
 	return nil
 }

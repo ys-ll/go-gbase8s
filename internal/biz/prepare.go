@@ -24,10 +24,7 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("prepare_handle", util.KindProtocol,
-			"failed to execute pipeline", err, false, map[string]interface{}{
-				"sql": sql,
-			})
+		err = util.Wrap("prepare_handle", util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 
@@ -48,10 +45,7 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 	if bnum > 0 {
 		idesc, err = (&StmtInput{Conn: p.Conn}).Handle(desc.StmtID)
 		if err != nil {
-			err = util.Wrap("prepare_handle", util.KindProtocol,
-				"get stmt input result response error", err, false, map[string]interface{}{
-					"stmt_id": desc.StmtID,
-				})
+			err = util.Wrap("prepare_handle", util.KindProtocol, "get stmt input result response error", err)
 			return
 		}
 	}

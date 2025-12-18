@@ -31,18 +31,13 @@ func NewNfetchMsg(tsize uint32) *nfetchMessage {
 func (n *nfetchMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(n.sqType)); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write message type", err)
 	}
 	if err := util.WriteUInt(&buf, n.BufferSize); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO,
-			"failed to write buffer size", err, false, map[string]interface{}{
-				"buffer_size": n.BufferSize,
-			})
+		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write buffer size", err)
 	}
 	if err := util.WriteUShort(&buf, 0); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO,
-			"failed to write padding", err, false, nil)
+		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write padding", err)
 	}
 	return buf.Bytes(), nil
 }

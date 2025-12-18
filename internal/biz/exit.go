@@ -16,8 +16,7 @@ func (e *Exits) Handle() error {
 		bidir.NewExit(),
 	)
 	if err != nil {
-		return util.Wrap("exit_handle", util.KindProtocol,
-			"failed to execute exit", err, false, nil)
+		return util.Wrap("exit_handle", util.KindProtocol, "failed to execute exit", err)
 	}
 	return nil
 }

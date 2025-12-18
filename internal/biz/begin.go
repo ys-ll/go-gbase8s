@@ -18,8 +18,7 @@ func (b *Begin) Handle() error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("begin_handle", util.KindProtocol,
-			"failed to execute begin transaction", err, false, nil)
+		return util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
 	}
 	return nil
 }

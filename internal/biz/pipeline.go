@@ -34,8 +34,7 @@ func NewPipeline(conn util.Transport) *Pipeline {
 func (p *Pipeline) Send(msgs ...Message) error {
 	for i, msg := range msgs {
 		if midmsg, err := msg.EncodeMsg(); err != nil {
-			return util.Wrap("pipeline_send", util.KindProtocol,
-				"failed to send encode message", err, false, nil)
+			return util.Wrap("pipeline_send", util.KindProtocol, "failed to send encode message", err)
 		} else {
 			p.buf = append(p.buf, midmsg...)
 			protocol.NewProtocolLogger().TraceSend(msg, i == 0)
@@ -51,10 +50,7 @@ func (p *Pipeline) Flush() error {
 	}
 	err := p.conn.WriteMessage(p.buf)
 	if err != nil {
-		return util.Wrap("pipeline_flush", util.KindIO,
-			"failed to write message", err, false, map[string]interface{}{
-				"message_length": len(p.buf),
-			})
+		return util.Wrap("pipeline_flush", util.KindIO, "failed to write message", err)
 	}
 	p.buf = p.buf[:0] // 清空缓冲
 	return err
@@ -69,15 +65,14 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 		var isSkip bool
 		sqTypeBytes, err := p.conn.ReadN(2)
 		if err != nil {
-			return nil, util.Wrap("pipeline_check_error", util.KindIO,
-				"failed to peek protocol type", err, false, nil)
+			return nil, util.Wrap("pipeline_check_handle", util.KindIO, "failed to get protocol type", err)
 		}
 		sqType := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
 		var resp protocol.PacketLoggable
 		switch sqType {
 		case constants.SQ_ERR:
 			resp, err = sc.NewErrorResp().DecodeMsg(p.conn)
-			errRep = util.Newf("pipeline_check_error", util.KindProtocol, "server returned error: %s", resp)
+			errRep = util.Newf("pipeline_check_handle", util.KindProtocol, "server response error: %s", resp)
 		case constants.SQ_EOT:
 			isSkip = true
 			resp, err = bidir.NewEof().DecodeMsg(p.conn)
@@ -104,15 +99,14 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 			for {
 				tuple, err = sc.NewTupleResp().DecodeMsg(p.conn)
 				if err != nil {
-					return nil, util.Wrap("pipeline_check_handlers", util.KindProtocol,
-						"failed to decode blob response", err, false, nil)
+					return nil, util.Wrap("pipeline_check_handle", util.KindProtocol, "failed to decode blob response", err)
 				}
 				tuples = append(tuples, tuple)
 
 				typeBytes, err := p.conn.ReadN(2)
 				if err != nil {
-					return nil, util.Wrap("pipeline_check_handlers", util.KindIO,
-						"failed to read next protocol type", err, false, nil)
+					return nil, util.Wrap("pipeline_check_handle", util.KindIO,
+						"failed to read next protocol type", err)
 				}
 				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
 				if nextType != constants.SQ_TUPLE {
@@ -126,8 +120,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 			for {
 				blob, err := sc.NewBlobResp().DecodeMsg(p.conn)
 				if err != nil {
-					return nil, util.Wrap("pipeline_check_handlers", util.KindProtocol,
-						"failed to decode blob response", err, false, nil)
+					return nil, util.Wrap("pipeline_check_handle", util.KindProtocol, "failed to decode blob response", err)
 				}
 				if len(blob) == 0 {
 					break
@@ -135,8 +128,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 				data = append(data, blob...)
 				typeBytes, err := p.conn.ReadN(2)
 				if err != nil {
-					return nil, util.Wrap("pipeline_check_handlers", util.KindIO,
-						"failed to read next protocol type", err, false, nil)
+					return nil, util.Wrap("pipeline_check_handle", util.KindIO, "failed to read next protocol type", err)
 				}
 				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
 				if nextType != constants.SQ_BLOB {
@@ -150,8 +142,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 			}
 		}
 		if err != nil {
-			return nil, util.Wrap("pipeline_check_error", util.KindProtocol,
-				"failed to decode done response", err, false, nil)
+			return nil, util.Wrap("pipeline_check_handle", util.KindProtocol, "failed to decode all response", err)
 		}
 		protocol.NewProtocolLogger().TraceReceive(resp, first)
 		if first {
@@ -171,18 +162,15 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 // Execute 便捷方法：发送 + 接收
 func (p *Pipeline) Execute(msgs ...Message) ([]interface{}, error) {
 	if err := p.Send(msgs...); err != nil {
-		return nil, util.Wrap("pipeline_execute", util.KindProtocol,
-			"failed to send messages", err, false, nil)
+		return nil, util.Wrap("pipeline_execute", util.KindProtocol, "failed to send messages", err)
 	}
 	if err := p.Flush(); err != nil {
-		return nil, util.Wrap("pipeline_execute", util.KindIO,
-			"failed to flush messages", err, false, nil)
+		return nil, util.Wrap("pipeline_execute", util.KindIO, "failed to flush messages", err)
 	}
 
 	results, err := p.checkHandlers()
 	if err != nil {
-		return nil, util.Wrap("pipeline_execute", util.KindProtocol,
-			"failed to expect responses", err, false, nil)
+		return nil, util.Wrap("pipeline_execute", util.KindProtocol, "failed to expect responses", err)
 	}
 	return results, nil
 }

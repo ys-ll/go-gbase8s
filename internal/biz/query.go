@@ -13,19 +13,24 @@ type Query struct {
 }
 
 // describe + eof
-func (q *Query) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) error {
-	err := NewPipeline(q.Conn).ExecuteSimple(
+func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any) (desc *protocol.DescResponse, err error) {
+	resp, err := NewPipeline(q.Conn).Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
-		cs.NewBindMsg(args, desc),
+		cs.NewBindMsg(args, idesc),
 		cs.NewOpenMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("query_handle", util.KindProtocol,
-			"failed to execute query", err, false, map[string]interface{}{
-				"stmt_id": stmtID,
-			})
+		return nil, util.Wrap("query_handle", util.KindProtocol, "failed to execute query", err)
 	}
-	return nil
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.DescResponse:
+			desc = r
+		default:
+			continue
+		}
+	}
+	return
 }

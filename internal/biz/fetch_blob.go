@@ -20,10 +20,7 @@ func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_blob_handle", util.KindProtocol, "failed to execute pipeline",
-			err, false, map[string]interface{}{
-				"stmt_id": stmtID,
-			})
+		return nil, util.Wrap("fetch_blob_handle", util.KindProtocol, "failed to execute pipeline", err)
 	}
 
 	var blobResp *protocol.BlobResponse

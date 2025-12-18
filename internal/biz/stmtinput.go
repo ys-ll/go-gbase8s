@@ -20,10 +20,7 @@ func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("stmt_input_handle", util.KindProtocol,
-			"failed to execute pipeline", err, false, map[string]interface{}{
-				"stmt_id": stmtID,
-			})
+		return nil, util.Wrap("stmt_input_handle", util.KindProtocol, "failed to execute pipeline", err)
 	}
 
 	var idescResp *protocol.IdescResponse
@@ -36,8 +33,7 @@ func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 		}
 	}
 	if idescResp == nil {
-		return nil, util.New("stmt_input_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.IdescResponse")
+		return nil, util.New("stmt_input_handle", util.KindTypeMismatch, "unexpected response type, expected []*protocol.IdescResponse")
 	}
 	return idescResp, nil
 }

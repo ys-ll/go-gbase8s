@@ -110,3 +110,20 @@ ERROR: Invalid msg type: 32000 (0x7d00).  Reset Message to skip forward to next 
 			if cfg.Delimident {
 				cfg.Params[key] = "y"
 			}
+
+
+
+
+parsetime  参数
+
+			/root/code/test-case/regression-tests/gorm-v2/count_test.go:52 sql: Scan error on column index 1, name "created_at": unsupported Scan, storing driver.Value type string into type *time.Time; sql: Scan error on column index 1, name "created_at": unsupported Scan, storing driver.Value type string into type *time.Time
+[6.984ms] [rows:2] SELECT * FROM "users" WHERE (name = 'count-1' OR name = 'count-3') AND "users"."deleted_at" IS NULL
+    /root/code/test-case/regression-tests/gorm-v2/count_test.go:53: Count should work, but got err sql: Scan error on column index 1, name "created_at": unsupported Scan, storing driver.Value type string into type *time.Time; sql: Scan error on column index 1, name "created_at": unsupported Scan, storing driver.Value type string into type *time.Time
+
+
+code=-1204,   可能是日期格式不对 ，比如加上这个环境变量 &DBDATE=Y4MD-
+
+
+
+
+bool类型的默认值  好像只支持 0， 1   比较奇葩，取出来的默认值是  1 ===> : "1 ::boolean"

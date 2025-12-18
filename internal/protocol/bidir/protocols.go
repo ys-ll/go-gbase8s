@@ -24,12 +24,10 @@ func NewProtocols() *protocols {
 func (p *protocols) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(p.sqType)); err != nil {
-		return nil, util.Wrap("encode_protocols", util.KindIO,
-			"failed to write protocol type", err, false, nil)
+		return nil, util.Wrap("encode_protocols", util.KindIO, "failed to write protocol type", err)
 	}
 	if err := util.WritePadLenBlkStr(&buf, string(p.sendProto)); err != nil {
-		return nil, util.Wrap("encode_protocols", util.KindIO,
-			"failed to write protocol data", err, false, nil)
+		return nil, util.Wrap("encode_protocols", util.KindIO, "failed to write protocol data", err)
 	}
 	return buf.Bytes(), nil
 }
@@ -37,23 +35,18 @@ func (p *protocols) EncodeMsg() ([]byte, error) {
 func (p *protocols) DecodeMsg(conn util.Transport) (*protocol.ProtocolsResponse, error) {
 	header, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_standard_response", util.KindIO,
-			"failed to read header (sqType + len)", err, false, nil)
+		return nil, util.Wrap("decode_standard_response", util.KindIO, "failed to read header (sqType + len)", err)
 	}
 	strLen := binary.BigEndian.Uint16(header[0:2])
 
 	const maxRespLen = 10 * 1024 * 1024 // 10MB
 	if int(strLen) > maxRespLen {
-		return nil, util.Newf("decode_standard_response", util.KindProtocol,
-			"response length too large: %d", strLen)
+		return nil, util.Newf("decode_standard_response", util.KindProtocol, "response length too large: %d", strLen)
 	}
 
 	data, err := conn.ReadN(int(strLen + 1))
 	if err != nil {
-		return nil, util.Wrap("decode_standard_response", util.KindIO,
-			"failed to read response data", err, false, map[string]interface{}{
-				"expected_length": strLen + 1,
-			})
+		return nil, util.Wrap("decode_standard_response", util.KindIO, "failed to read response data", err)
 	}
 	resp := &protocol.ProtocolsResponse{
 		SqType: constants.SQ_PROTOCOLS,

@@ -25,21 +25,13 @@ func NewCommandMsg(sql string) *commandMessage {
 func (c *commandMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(c.sqType)); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_command", util.KindIO, "failed to write message type", err)
 	}
 	if err := util.WriteUShort(&buf, c.bindNum); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO,
-			"failed to write bind number", err, false, map[string]interface{}{
-				"bind_num": c.bindNum,
-			})
+		return nil, util.Wrap("encode_command", util.KindIO, "failed to write bind number", err)
 	}
 	if err := util.WritePad4LenBlkStr(&buf, c.sql); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO,
-			"failed to write sql statement", err, false, map[string]interface{}{
-				"sql_length": len(c.sql),
-				"sql":        c.sql,
-			})
+		return nil, util.Wrap("encode_command", util.KindIO, "failed to write sql statement", err)
 	}
 	return buf.Bytes(), nil
 }

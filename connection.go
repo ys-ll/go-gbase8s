@@ -68,7 +68,7 @@ func (c *Connection) markBadConn(err error) error {
 	}
 	var driverErr *util.DriverError // todo 判断有问题  什情况下重试 逻辑没有给出
 	if errors.As(err, &driverErr) && driverErr.Kind != util.KindTimeout {
-		log.Printf("[ERROR] Failed to %s; detail error is %+v", util.PublicError(err), err)
+		log.Printf("[ERROR] failed to %s; detail error is %+v", util.PublicError(err), err)
 		return util.PublicError(err)
 	}
 	return driver.ErrBadConn
@@ -307,17 +307,17 @@ func (c *Connection) connectWithContext(ctx context.Context) error {
 		},
 	}
 	if err := asfHandler.Handle(); err != nil {
-		log.Printf("[ERROR] Authentication failed for user %s at %s: %v", c.cfg.User, c.cfg.Addr, err)
+		log.Printf("[ERROR] authentication failed for user %s at %s: %v", c.cfg.User, c.cfg.Addr, err)
 		return fmt.Errorf("authentication failed: %w", util.PublicError(err))
 	}
 
 	if err = (&biz.Handshake{Conn: c}).Handle(); err != nil {
-		log.Printf("[ERROR] Handshake failed at %s: %+v", c.cfg.Addr, err)
+		log.Printf("[ERROR] handshake failed at %s: %+v", c.cfg.Addr, err)
 		return fmt.Errorf("handshake failed: %w", util.PublicError(err))
 	}
 
 	if err = (&biz.DBOpen{Conn: c}).Handle(c.cfg.DBName); err != nil {
-		log.Printf("[ERROR] Failed to open database %q at %s: %v", c.cfg.DBName, c.cfg.Addr, err)
+		log.Printf("[ERROR] failed to open database %q at %s: %v", c.cfg.DBName, c.cfg.Addr, err)
 		return fmt.Errorf("failed to open database %q: %w", c.cfg.DBName, util.PublicError(err))
 	}
 

@@ -18,8 +18,7 @@ func NewCostResp() *costResponse {
 func (c *costResponse) DecodeMsg(conn util.Transport) (*protocol.CostResponse, error) {
 	buf, err := conn.ReadN(8)
 	if err != nil {
-		return nil, util.Wrap("decode_insert_done", util.KindIO,
-			"failed to read insert done response data", err, false, nil)
+		return nil, util.Wrap("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
 
 	resp := &protocol.CostResponse{

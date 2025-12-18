@@ -18,8 +18,7 @@ func (c *Commit) Handle() error {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("commit_handle", util.KindProtocol,
-			"failed to execute commit transaction", err, false, nil)
+		return util.Wrap("commit_handle", util.KindProtocol, "failed to execute commit transaction", err)
 	}
 	return nil
 }

@@ -26,13 +26,11 @@ func (d *idescribeResponse) DecodeMsg(conn util.Transport) (*protocol.IdescRespo
 	// 先读取头部信息：[sqType(2)] + fieldCnt(2)
 	headerBuf, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_idescribe", util.KindIO,
-			"failed to read idescribe response header", err, false, nil)
+		return nil, util.Wrap("decode_idescribe", util.KindIO, "failed to read idescribe response header", err)
 	}
 	fieldCnt := binary.BigEndian.Uint16(headerBuf[0:2])
 	if fieldCnt > MaxFieldCount {
-		return nil, util.Newf("decode_idescribe", util.KindProtocol,
-			"field count too large: %d (max allowed: %d)", fieldCnt, MaxFieldCount)
+		return nil, util.Newf("decode_idescribe", util.KindProtocol, "field count too large: %d (max allowed: %d)", fieldCnt, MaxFieldCount)
 	}
 	resp := &protocol.IdescResponse{
 		SqType:   constants.SQ_IDESCRIBE,
@@ -45,33 +43,23 @@ func (d *idescribeResponse) DecodeMsg(conn util.Transport) (*protocol.IdescRespo
 			//conn.ReadN(1) // todo. 新版本协议bug //  00 7d   00 01    00 00 0d   00 00   00 80
 			fieldsBuf, err := conn.ReadN(2)
 			if err != nil {
-				return nil, util.Wrap("decode_idescribe", util.KindIO,
-					"failed to read field data", err, false, map[string]interface{}{
-						"field_index": i,
-						"field_count": fieldCnt,
-					})
+				return nil, util.Wrap("decode_idescribe", util.KindIO, "failed to read field data", err)
 			}
 			resp.Fields[i] = protocol.IdescField{
 				SqlType: binary.BigEndian.Uint16(fieldsBuf),
 			}
 
 			if !constants.IsSimpleType(int(resp.Fields[i].SqlType)) {
-				ext, err := getTypeExtInfo(conn, i)
+				ext, err := getTypeExtInfo(conn)
 				if err != nil {
-					return nil, util.Wrap("decode_idescribe", util.KindInternal,
-						"failed to get extType info", err, false, map[string]interface{}{
-							"field_index": i,
-						})
+					return nil, util.Wrap("decode_idescribe", util.KindInternal, "failed to get extType info", err)
 				}
 				resp.Fields[i].ExtInfo = ext
 			}
 
 			lenBuf, err := conn.ReadN(4)
 			if err != nil {
-				return nil, util.Wrap("decode_idescribe", util.KindIO,
-					"failed to read field length", err, false, map[string]interface{}{
-						"field_index": i,
-					})
+				return nil, util.Wrap("decode_idescribe", util.KindIO, "failed to read field length", err)
 			}
 			resp.Fields[i].Length = binary.BigEndian.Uint32(lenBuf)
 		}

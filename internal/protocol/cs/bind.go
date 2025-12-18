@@ -32,19 +32,14 @@ func (b *bindMessage) EncodeMsg() ([]byte, error) {
 	}
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
-		return nil, util.Wrap("encode_bind", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_bind", util.KindIO, "failed to write message type", err)
 	}
 	if err := util.WriteUShort(&buf, uint16(b.shCnt)); err != nil {
-		return nil, util.Wrap("encode_bind", util.KindIO,
-			"failed to write parameter count", err, false, nil)
+		return nil, util.Wrap("encode_bind", util.KindIO, "failed to write parameter count", err)
 	}
 	if b.shCnt > 0 {
 		if err := b.printvalues(&buf); err != nil {
-			return nil, util.Wrap("encode_bind", util.KindInternal,
-				"failed to encode parameter values", err, false, map[string]interface{}{
-					"param_count": b.shCnt,
-				})
+			return nil, util.Wrap("encode_bind", util.KindInternal, "failed to encode parameter values", err)
 		}
 	}
 	return buf.Bytes(), nil
@@ -53,18 +48,13 @@ func (b *bindMessage) EncodeMsg() ([]byte, error) {
 // printvalues
 func (b *bindMessage) printvalues(buf *bytes.Buffer) error {
 	if len(b.args) != len(b.idesc.Fields) {
-		return util.Newf("bind_print_values", util.KindInvalidArg,
-			"parameter count mismatch: got %d args, %d fields", len(b.args), len(b.idesc.Fields))
+		return util.Newf("bind_print_values", util.KindInvalidArg, "parameter count mismatch: got %d args, %d fields", len(b.args), len(b.idesc.Fields))
 	}
 
 	for i := 0; i < int(b.shCnt); i++ {
 		err := parser.InputField(buf, b.args[i], b.idesc.Fields[i])
 		if err != nil {
-			return util.Wrap("bind_print_values", util.KindInternal,
-				fmt.Sprintf("failed to encode parameter %d", i), err, false, map[string]interface{}{
-					"parameter_index": i,
-					"parameter_type":  fmt.Sprintf("%T", b.args[i]),
-				})
+			return util.Wrap("bind_print_values", util.KindInternal, fmt.Sprintf("failed to encode parameter %d", i), err)
 		}
 	}
 	return nil
@@ -77,7 +67,6 @@ func (b *bindMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
 			tmpData := []protocol.PacketAttribute{
 				{Key: "Type", Value: constants.TypeNameNullStr(field.SqlType)},
 				{Key: "Data", Value: util.TruncateAny(b.args[i], 8)},
-				// todo  Indicator: NOT NULL Precision: 0x0
 			}
 			if field.ExtInfo.ExtID != 0 {
 				tmpData = append(tmpData, []protocol.PacketAttribute{

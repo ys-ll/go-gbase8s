@@ -69,13 +69,17 @@ func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
 		return nil, fmt.Errorf("failed to prepare bind arguments for query: %w", err)
 	}
 
-	query := &biz.Query{Conn: stmt.conn}
-	if err = query.Handle(stmt.stmtID, stmt.idesc, parseParams); err != nil {
+	desc, err := (&biz.Query{Conn: stmt.conn}).Handle(stmt.stmtID, stmt.idesc, parseParams)
+	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
+	}
+	descToUse := stmt.desc
+	if desc != nil {
+		descToUse = desc
 	}
 	rows := &rows{
 		conn: stmt.conn,
-		desc: stmt.desc,
+		desc: descToUse,
 		sid:  stmt.stmtID,
 	}
 	return rows, nil

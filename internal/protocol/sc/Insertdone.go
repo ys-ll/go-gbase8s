@@ -19,8 +19,7 @@ func (d *insertDoneResponse) DecodeMsg(conn util.Transport) (*protocol.InsertDon
 	// 一次性读取所有字段：[sqType(2)] + sid(2) + serialID(8) + refSerialID(8)
 	buf, err := conn.ReadN(18)
 	if err != nil {
-		return nil, util.Wrap("decode_insert_done", util.KindIO,
-			"failed to read insert done response data", err, false, nil)
+		return nil, util.Wrap("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
 	resp := &protocol.InsertDoneResponse{
 		SqType:      constants.SQ_INSERTDONE,

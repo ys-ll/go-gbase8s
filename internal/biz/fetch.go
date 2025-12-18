@@ -25,12 +25,7 @@ func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_handle", util.KindProtocol, "failed to execute fetch pipeline",
-			err, false, map[string]interface{}{
-				"stmt_id":     stmtID,
-				"field_count": len(desc.Fields),
-				"tuple_size":  desc.TupleSize,
-			})
+		return nil, util.Wrap("fetch_handle", util.KindProtocol, "failed to execute fetch pipeline", err)
 	}
 
 	for _, response := range resp {
@@ -44,6 +39,5 @@ func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.
 			continue
 		}
 	}
-
 	return []*protocol.TupleResponse{}, nil
 }

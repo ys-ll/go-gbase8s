@@ -46,12 +46,10 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
-		return nil, util.Wrap("encode_bbind", util.KindIO,
-			"failed to write message type", err, false, nil)
+		return nil, util.Wrap("encode_bbind", util.KindIO, "failed to write message type", err)
 	}
 	if err := util.WriteUShort(&buf, uint16(b.bbindCnt)); err != nil {
-		return nil, util.Wrap("encode_bbind", util.KindIO,
-			"failed to write parameter len", err, false, nil)
+		return nil, util.Wrap("encode_bbind", util.KindIO, "failed to write parameter len", err)
 	}
 
 	if b.bbindCnt > 0 {
@@ -59,7 +57,7 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 			res, err := NewBlobMsg(bdata).EncodeMsg()
 			if err != nil {
 				return nil, util.Wrap("encode_bind", util.KindInternal,
-					"failed to encode parameter values", err, false, nil)
+					"failed to encode parameter values", err)
 			}
 			util.WriteBytes(&buf, res)
 		}

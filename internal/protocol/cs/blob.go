@@ -37,25 +37,21 @@ func (b *blobMessage) EncodeMsg() ([]byte, error) {
 		data = data[chunkSize:]
 		// Step 1: 写入消息类型
 		if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
-			return nil, util.Wrap("encode_blob", util.KindIO,
-				"failed to write message type", err, false, nil)
+			return nil, util.Wrap("encode_blob", util.KindIO, "failed to write message type", err)
 		}
 
 		// Step 2: 写入当前数据块（带长度前缀）
 		if err := util.WritePadLenBlkStr(&buf, chunk); err != nil {
-			return nil, util.Wrap("encode_blob", util.KindIO,
-				"failed to write blob chunk", err, false, nil)
+			return nil, util.Wrap("encode_blob", util.KindIO, "failed to write blob chunk", err)
 		}
 	}
 
 	// Step 3: 发送结束标记 —— 零长度的 blob 块
 	if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
-		return nil, util.Wrap("encode_blob", util.KindIO,
-			"failed to write end marker type", err, false, nil)
+		return nil, util.Wrap("encode_blob", util.KindIO, "failed to write end marker type", err)
 	}
 	if err := util.WriteUShort(&buf, 0); err != nil {
-		return nil, util.Wrap("encode_blob", util.KindIO,
-			"failed to write end marker length", err, false, nil)
+		return nil, util.Wrap("encode_blob", util.KindIO, "failed to write end marker length", err)
 	}
 
 	return buf.Bytes(), nil

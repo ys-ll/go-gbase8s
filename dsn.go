@@ -140,11 +140,11 @@ func parseParams(cfg *Config, params string) (err error) {
 				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
 			}
 
-		case "log":
+		case "glog":
 			var isBool bool
 			cfg.EnableLog, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid boolean value for log parameter: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("invalid boolean value for glog parameter: %s (expected true/false/1/0)", value)
 			}
 		default: // 环境变量 默认大写
 			val, err := url.QueryUnescape(value)
