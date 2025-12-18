@@ -30,9 +30,8 @@ type Config struct {
 	GbasedbtServer string
 
 	// boolean fields
-	Delimident bool
-	ParseTime  bool
-	EnableLog  bool
+	ParseTime bool
+	EnableLog bool
 }
 
 func NewConfig() *Config {
@@ -115,14 +114,6 @@ func parseParams(cfg *Config, params string) (err error) {
 				return fmt.Errorf("invalid URL encoding for gbasedbtserver parameter '%s': %w", value, err)
 			}
 			cfg.GbasedbtServer = name
-		case "delimident":
-			var isBool bool
-			cfg.Delimident, isBool = readBool(value)
-			if !isBool {
-				return fmt.Errorf("invalid boolean value for delimident parameter: %s (expected true/false/1/0)", value)
-			}
-			cfg.Params[key] = value
-
 		// time.Time parsing
 		case "parsetime":
 			var isBool bool
@@ -155,11 +146,12 @@ func parseParams(cfg *Config, params string) (err error) {
 			if !isBool {
 				return fmt.Errorf("invalid boolean value for log parameter: %s (expected true/false/1/0)", value)
 			}
-		default: // 保留原始 key
+		default: // 环境变量 默认大写
 			val, err := url.QueryUnescape(value)
 			if err != nil {
 				return fmt.Errorf("invalid URL encoding for parameter '%s': %w", key, err)
 			}
+			key = strings.ToUpper(key)
 			cfg.Params[key] = val
 		}
 	}
@@ -207,9 +199,6 @@ func (cfg *Config) FormatDSN() string {
 	params := make([]string, 0)
 
 	// 写入结构体显式字段
-	if cfg.Delimident {
-		params = append(params, "delimident=true")
-	}
 	if cfg.ParseTime {
 		params = append(params, "parseTime=true")
 	}

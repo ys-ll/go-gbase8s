@@ -12,18 +12,12 @@ type StmtInput struct {
 	Conn util.Transport
 }
 
+// idescribe + eof
 func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 	resp, err := NewPipeline(s.Conn).Execute(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewCidescribeMsg(),
-			bidir.NewEof(),
-		),
-
-		[]ResponseHandler{
-			expectIdescribe(),
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewCidescribeMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return nil, util.Wrap("stmt_input_handle", util.KindProtocol,
@@ -32,14 +26,18 @@ func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 			})
 	}
 
-	if len(resp) == 0 {
-		return nil, util.New("stmt_input_handle", util.KindProtocol,
-			"empty response array")
+	var idescResp *protocol.IdescResponse
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.IdescResponse:
+			idescResp = r
+		default:
+			continue
+		}
 	}
-	idescResp, ok := resp[0].(*protocol.IdescResponse)
-	if !ok {
-		return nil, util.Newf("stmt_input_handle", util.KindTypeMismatch,
-			"unexpected response type, expected *protocol.IdescResponse, got %T", resp[0])
+	if idescResp == nil {
+		return nil, util.New("stmt_input_handle", util.KindTypeMismatch,
+			"unexpected response type, expected []*protocol.IdescResponse")
 	}
 	return idescResp, nil
 }

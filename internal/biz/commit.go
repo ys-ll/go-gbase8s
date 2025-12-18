@@ -11,16 +11,11 @@ type Commit struct {
 	Conn util.Transport
 }
 
+// xactstat + eof
 func (c *Commit) Handle() error {
 	err := NewPipeline(c.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewCmmtworkMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectXactStat(),
-			expectEof(),
-		},
+		cs.NewCmmtworkMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("commit_handle", util.KindProtocol,

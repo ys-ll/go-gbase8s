@@ -12,22 +12,14 @@ type Execute struct {
 	Conn util.Transport
 }
 
+// insertdone + xactstat + done + cost + eof
 func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
 	resp, err := NewPipeline(e.Conn).Execute(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewBindMsg(args, desc),
-			cs.NewBBindMsg(args, desc),
-			cs.NewExecuteMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectInsertDone(),
-			expectXactStat(), // todo  新的mysql模式乱七八糟的
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewBindMsg(args, desc),
+		cs.NewBBindMsg(args, desc),
+		cs.NewExecuteMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err, false, map[string]interface{}{
@@ -35,11 +27,6 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		})
 		return
 	}
-	if len(resp) == 0 {
-		err = util.New("execute_handle", util.KindProtocol, "empty response array")
-		return
-	}
-
 	var refSerialID, serialID int64
 	for _, response := range resp {
 		switch r := response.(type) {

@@ -7,4 +7,5 @@ type Transport interface {
 	ReadFull(buf []byte) error
 	Close() error
 	PeekN(n int) ([]byte, error)
+	Unread(b []byte) error
 }

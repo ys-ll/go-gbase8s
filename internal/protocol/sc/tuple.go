@@ -3,7 +3,6 @@ package sc
 
 import (
 	"encoding/binary"
-	"io"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -20,104 +19,42 @@ func NewTupleResp() *tupleResponse {
 	}
 }
 
-func (t *tupleResponse) DecodeMsgx(conn util.Transport) ([]*protocol.TupleResponse, error) {
-	data := make([]*protocol.TupleResponse, 0)
-	for {
-		sqTypeBytes, err := conn.PeekN(2)
-		if err != nil {
-			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
-				"failed to peek protocol type", err, false, nil)
-		}
-		sqtype := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
-		if sqtype != constants.SQ_TUPLE {
-			break
-		}
-
-		headerBuf, err := conn.ReadN(8)
-		if err != nil {
-			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
-				"failed to read tuple header", err, false, nil)
-		}
-		resp := &protocol.TupleResponse{
-			SqType:   constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
-			WarnCode: binary.BigEndian.Uint16(headerBuf[2:4]),
-			TupleLen: binary.BigEndian.Uint32(headerBuf[4:8]),
-		}
-
-		paddedLen := resp.TupleLen
-		if resp.TupleLen%2 != 0 {
-			paddedLen++ // 保持 2 字节对齐
-		}
-		fieldsData, err := conn.ReadN(int(paddedLen))
-		if err != nil {
-			return nil, util.Wrap("decode_tuple_msgx", util.KindIO,
-				"failed to read fields data", err, false, map[string]interface{}{
-					"expected_length": paddedLen,
-				})
-		}
-		resp.FieldsData = fieldsData[:resp.TupleLen]
-		data = append(data, resp)
+func (t *tupleResponse) DecodeMsg(conn util.Transport) (*protocol.TupleResponse, error) {
+	// 读取 header
+	headerBuf, err := readFully(conn, 6)
+	if err != nil {
+		return nil, util.Wrap("decode_tuple", util.KindIO,
+			"failed to read tuple header", err, false, nil)
 	}
 
-	return data, nil
-}
-
-func (t *tupleResponse) DecodeMsg(conn util.Transport) ([]*protocol.TupleResponse, error) {
-	data := make([]*protocol.TupleResponse, 0)
-	for {
-		sqTypeBytes, err := conn.PeekN(2)
-		if err != nil {
-			if err == io.EOF {
-				break // 正常结束
-			}
-			return nil, util.Wrap("decode_tuple", util.KindIO,
-				"failed to peek protocol type", err, false, nil)
-		}
-
-		sqtype := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
-		if sqtype != constants.SQ_TUPLE {
-			break
-		}
-
-		// 读取 header
-		headerBuf, err := readFully(conn, 8)
-		if err != nil {
-			return nil, util.Wrap("decode_tuple", util.KindIO,
-				"failed to read tuple header", err, false, nil)
-		}
-
-		resp := &protocol.TupleResponse{
-			SqType:   constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
-			WarnCode: binary.BigEndian.Uint16(headerBuf[2:4]),
-			TupleLen: binary.BigEndian.Uint32(headerBuf[4:8]),
-		}
-
-		// 检查长度是否合理，防止内存爆炸
-		const maxTupleLen = 100 * 1024 * 1024 // 100MB 上限
-		if resp.TupleLen > maxTupleLen {
-			return nil, util.Newf("decode_tuple", util.KindInternal,
-				"tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
-		}
-
-		paddedLen := resp.TupleLen
-		if resp.TupleLen%2 != 0 {
-			paddedLen++
-		}
-
-		// 关键：确保完整读取
-		fieldsData, err := readFully(conn, int(paddedLen))
-		if err != nil {
-			return nil, util.Wrap("decode_tuple", util.KindIO,
-				"failed to read fields data", err, false, map[string]interface{}{
-					"expected_length": paddedLen,
-				})
-		}
-
-		resp.FieldsData = fieldsData[:resp.TupleLen]
-		data = append(data, resp)
+	resp := &protocol.TupleResponse{
+		SqType:   constants.SQ_TUPLE,
+		WarnCode: binary.BigEndian.Uint16(headerBuf[0:2]),
+		TupleLen: binary.BigEndian.Uint32(headerBuf[2:6]),
 	}
 
-	return data, nil
+	// 检查长度是否合理，防止内存爆炸
+	const maxTupleLen = 100 * 1024 * 1024 // 100MB 上限
+	if resp.TupleLen > maxTupleLen {
+		return nil, util.Newf("decode_tuple", util.KindInternal,
+			"tuple length %d exceeds max %d", resp.TupleLen, maxTupleLen)
+	}
+
+	paddedLen := resp.TupleLen
+	if resp.TupleLen%2 != 0 {
+		paddedLen++
+	}
+
+	// 关键：确保完整读取
+	fieldsData, err := readFully(conn, int(paddedLen))
+	if err != nil {
+		return nil, util.Wrap("decode_tuple", util.KindIO,
+			"failed to read fields data", err, false, map[string]interface{}{
+				"expected_length": paddedLen,
+			})
+	}
+	resp.FieldsData = fieldsData[:resp.TupleLen]
+	return resp, nil
 }
 
 // 辅助函数：保证读满 n 字节

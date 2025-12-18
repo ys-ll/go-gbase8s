@@ -3,8 +3,6 @@ package sc
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
@@ -15,33 +13,30 @@ func NewBlobResp() *blobResponse {
 	return &blobResponse{}
 }
 
-func (c *blobResponse) DecodeMsg(conn util.Transport) (*protocol.BlobResponse, error) {
-	var res []byte
-	var sqType constants.ProtocolType
-	for {
-		buf, err := conn.ReadN(4)
-		sqType = constants.ProtocolType(binary.BigEndian.Uint16(buf[0:2]))
-		if sqType != constants.SQ_BLOB {
-			break
-		}
-		dataLen := binary.BigEndian.Uint16(buf[2:4])
-		if dataLen <= 0 {
-			break
-		}
-		originLen := dataLen
-		if dataLen%2 != 0 {
-			dataLen++
-		}
-		buf, err = conn.ReadN(int(dataLen))
-		if err != nil {
-			return &protocol.BlobResponse{}, util.Wrap("decode_insert_done", util.KindIO,
-				"failed to read insert done response data", err, false, nil)
-		}
-		res = append(res, buf[:originLen]...)
+func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
+	// 读取数据长度
+	buf, err := conn.ReadN(2)
+	if err != nil {
+		return nil, util.Wrap("decode_blob_data", util.KindIO,
+			"failed to read blob data length", err, false, nil)
 	}
 
-	return &protocol.BlobResponse{
-		SqType: sqType,
-		Data:   res,
-	}, nil
+	dataLen := binary.BigEndian.Uint16(buf[0:2])
+	if dataLen <= 0 {
+		return []byte{}, nil // 返回空切片而不是 nil 更安全
+	}
+
+	originLen := dataLen
+	if dataLen%2 != 0 {
+		dataLen++
+	}
+	data, err := conn.ReadN(int(dataLen))
+	if err != nil {
+		return nil, util.Wrap("decode_blob_data", util.KindIO,
+			"failed to read blob data", err, false, map[string]interface{}{
+				"expected_length": dataLen,
+			})
+	}
+
+	return data[:originLen], nil
 }

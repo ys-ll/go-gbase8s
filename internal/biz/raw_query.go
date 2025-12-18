@@ -13,43 +13,40 @@ type RawQuery struct {
 }
 
 // 仅支持单条数据的查询， 多条走prepare逻辑
+// describe + tuple + done + cost + eof
 func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 	resp, err := NewPipeline(r.Conn).Execute(
-		ComposeMessages(
-			cs.NewCommandMsg(sql),
-			cs.NewNdescribeMsg(),
-			// cs.NewRetTypeMsg(Fields),
-			cs.NewExselectMsg(),
-			cs.NewReleaseMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectDescribe(),
-			expectTuple(),
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewCommandMsg(sql),
+		cs.NewNdescribeMsg(),
+		// cs.NewRetTypeMsg(Fields),
+		cs.NewExselectMsg(),
+		cs.NewReleaseMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return nil, util.Wrap("raw_query_handle", util.KindProtocol, "failed to execute query", err, false, nil)
 	}
-	if len(resp) == 0 {
-		return nil, util.New("raw_query_handle", util.KindProtocol, "empty response array")
+
+	var descResp *protocol.DescResponse
+	var tupleResp *protocol.TupleList
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.DescResponse:
+			descResp = r
+		case *protocol.TupleList:
+			tupleResp = r
+		default:
+			continue
+		}
 	}
-	descResp, ok := resp[0].(*protocol.DescResponse)
-	if !ok {
+	if descResp != nil && tupleResp != nil {
+		var res [][]byte
+		for _, v := range descResp.Fields {
+			res = append(res, tupleResp.Tuples[0].FieldsData[v.Offset:v.Offset+v.Len])
+		}
+		return res, nil
+	} else {
 		return nil, util.New("raw_query_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.TupleResponse")
+			"unexpected response type, expected *protocol.DescResponse or *protocol.TupleList")
 	}
-	tupleResp, ok := resp[1].(*protocol.TupleList)
-	if !ok {
-		return nil, util.New("raw_query_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.TupleResponse")
-	}
-	var res [][]byte
-	for _, v := range descResp.Fields {
-		res = append(res, tupleResp.Tuples[0].FieldsData[v.Offset:v.Offset+v.Len])
-	}
-	return res, nil
 }

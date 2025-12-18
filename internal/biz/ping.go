@@ -22,5 +22,5 @@ func (p *Ping) Handle() error {
 	if len(res) == 1 && int(binary.BigEndian.Uint32(res[0])) == 1 {
 		return nil
 	}
-	return util.New("ping_handle", util.KindInternal, "ping get data failed")
+	return util.New("ping_handle", util.KindTypeMismatch, "ping get data failed")
 }

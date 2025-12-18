@@ -23,34 +23,32 @@ func NewIdescribeResp() *idescribeResponse {
 }
 
 func (d *idescribeResponse) DecodeMsg(conn util.Transport) (*protocol.IdescResponse, error) {
-	// 先读取头部信息：sqType(2) + fieldCnt(2)
-	headerBuf, err := conn.ReadN(4)
+	// 先读取头部信息：[sqType(2)] + fieldCnt(2)
+	headerBuf, err := conn.ReadN(2)
 	if err != nil {
 		return nil, util.Wrap("decode_idescribe", util.KindIO,
 			"failed to read idescribe response header", err, false, nil)
 	}
-	fieldCnt := binary.BigEndian.Uint16(headerBuf[2:4])
-
+	fieldCnt := binary.BigEndian.Uint16(headerBuf[0:2])
 	if fieldCnt > MaxFieldCount {
 		return nil, util.Newf("decode_idescribe", util.KindProtocol,
 			"field count too large: %d (max allowed: %d)", fieldCnt, MaxFieldCount)
 	}
-
 	resp := &protocol.IdescResponse{
-		SqType:   constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
+		SqType:   constants.SQ_IDESCRIBE,
 		FieldCnt: fieldCnt,
 	}
 
-	if resp.FieldCnt > 0 {
-		resp.Fields = make([]protocol.IdescField, resp.FieldCnt)
-		for i := 0; i < int(resp.FieldCnt); i++ {
+	if fieldCnt > 0 {
+		resp.Fields = make([]protocol.IdescField, fieldCnt)
+		for i := 0; i < int(fieldCnt); i++ {
 			//conn.ReadN(1) // todo. 新版本协议bug //  00 7d   00 01    00 00 0d   00 00   00 80
 			fieldsBuf, err := conn.ReadN(2)
 			if err != nil {
 				return nil, util.Wrap("decode_idescribe", util.KindIO,
 					"failed to read field data", err, false, map[string]interface{}{
 						"field_index": i,
-						"field_count": resp.FieldCnt,
+						"field_count": fieldCnt,
 					})
 			}
 			resp.Fields[i] = protocol.IdescField{

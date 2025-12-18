@@ -21,28 +21,28 @@ func NewDescribeResp() *describeResponse {
 
 func (d *describeResponse) DecodeMsg(conn util.Transport) (*protocol.DescResponse, error) {
 	// tupleSize 文档上不对吧 应该也是4猜对吧  32k
-	// 一次性读取固定头部字段: sqType(2) + stmtType(2) + stmtID(2) + eCost(4) + tupleSize(4) + output(2) + tableSize(4) = 20字节
-	headerBuf, err := conn.ReadN(20)
+	// 一次性读取固定头部字段: [sqType(2)]+ stmtType(2) + stmtID(2) + eCost(4) + tupleSize(4) + output(2) + tableSize(4) = 18字节
+	headerBuf, err := conn.ReadN(18)
 	if err != nil {
 		return nil, util.Wrap("decode_describe", util.KindIO,
 			"failed to read describe response header", err, false, nil)
 	}
 
 	resp := &protocol.DescResponse{
-		SqType:    constants.ProtocolType(binary.BigEndian.Uint16(headerBuf[0:2])),
-		StmtType:  binary.BigEndian.Uint16(headerBuf[2:4]),
-		StmtID:    binary.BigEndian.Uint16(headerBuf[4:6]),
-		ECost:     binary.BigEndian.Uint32(headerBuf[6:10]),
-		TupleSize: binary.BigEndian.Uint32(headerBuf[10:14]),
-		Output:    binary.BigEndian.Uint16(headerBuf[14:16]),
-		TableSize: binary.BigEndian.Uint32(headerBuf[16:20]),
+		SqType:    constants.SQ_DESCRIBE,
+		StmtType:  binary.BigEndian.Uint16(headerBuf[0:2]),
+		StmtID:    binary.BigEndian.Uint16(headerBuf[2:4]),
+		ECost:     binary.BigEndian.Uint32(headerBuf[4:8]),
+		TupleSize: binary.BigEndian.Uint32(headerBuf[8:12]),
+		Output:    binary.BigEndian.Uint16(headerBuf[12:14]),
+		TableSize: binary.BigEndian.Uint32(headerBuf[14:18]),
 	}
 
 	if resp.Output > 0 {
 		data, err := getPrintFields(conn, resp.Output, resp.TableSize)
 		if err != nil {
-			return nil, util.Wrap("decode_describe", util.KindIO,
-				"failed to get print fields", err, false, map[string]interface{}{
+			return nil, util.Wrap("decode_describe", util.KindIO, "failed to get print fields",
+				err, false, map[string]interface{}{
 					"output_count": resp.Output,
 					"table_size":   resp.TableSize,
 				})

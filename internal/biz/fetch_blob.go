@@ -12,34 +12,32 @@ type FetchBlob struct {
 	Conn util.Transport
 }
 
+// blob + eof
 func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
 	resp, err := NewPipeline(f.Conn).Execute(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewFetchBlobMsg(blobHeader),
-			bidir.NewEof(),
-		),
-
-		[]ResponseHandler{
-			expectBlob(),
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewFetchBlobMsg(blobHeader),
+		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_blob_handle", util.KindProtocol,
-			"failed to execute pipeline", err, false, map[string]interface{}{
+		return nil, util.Wrap("fetch_blob_handle", util.KindProtocol, "failed to execute pipeline",
+			err, false, map[string]interface{}{
 				"stmt_id": stmtID,
 			})
 	}
 
-	if len(resp) == 0 {
-		return nil, util.New("fetch_blob_handle", util.KindProtocol,
-			"empty response array")
+	var blobResp *protocol.BlobResponse
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.BlobResponse:
+			blobResp = r
+		default:
+			continue
+		}
 	}
-	blobResp, ok := resp[0].(*protocol.BlobResponse)
-	if !ok {
-		return nil, util.New("fetch_blob_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.blobResp")
+	if blobResp == nil {
+		return nil, util.New("fetch_blob_handle", util.KindTypeMismatch, "no blob response")
 	}
+
 	return blobResp.Data, nil
 }

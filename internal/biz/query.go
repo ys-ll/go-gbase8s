@@ -12,18 +12,14 @@ type Query struct {
 	Conn util.Transport
 }
 
+// describe + eof
 func (q *Query) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) error {
 	err := NewPipeline(q.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewCurnameMsg(),
-			cs.NewBindMsg(args, desc),
-			cs.NewOpenMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewCurnameMsg(),
+		cs.NewBindMsg(args, desc),
+		cs.NewOpenMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("query_handle", util.KindProtocol,

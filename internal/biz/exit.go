@@ -10,14 +10,10 @@ type Exits struct {
 	Conn util.Transport
 }
 
+// exit
 func (e *Exits) Handle() error {
 	err := NewPipeline(e.Conn).ExecuteSimple(
-		ComposeMessages(
-			bidir.NewExit(),
-		),
-		[]ResponseHandler{
-			expectExit(),
-		},
+		bidir.NewExit(),
 	)
 	if err != nil {
 		return util.Wrap("exit_handle", util.KindProtocol,

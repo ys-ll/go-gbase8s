@@ -26,8 +26,10 @@ type Connection struct {
 	writer    *bufio.Writer
 	debug     bool
 
+	unread []byte // 👈 新增：协议层退回缓冲
+
 	closech chan struct{}
-	closed  atomic.Bool // set when conn is closed
+	closed  atomic.Bool
 }
 
 func newConnection(cfg *Config, connector *connector) (*Connection, error) {

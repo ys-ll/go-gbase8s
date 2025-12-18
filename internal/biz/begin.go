@@ -11,16 +11,11 @@ type Begin struct {
 	Conn util.Transport
 }
 
+// xactstat + eof
 func (b *Begin) Handle() error {
 	err := NewPipeline(b.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewBeginMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectXactStat(),
-			expectEof(),
-		},
+		cs.NewBeginMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("begin_handle", util.KindProtocol,

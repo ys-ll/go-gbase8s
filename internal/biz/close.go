@@ -11,16 +11,12 @@ type Close struct {
 	Conn util.Transport
 }
 
+// eof
 func (c *Close) Handle(stmtID uint16) error {
 	err := NewPipeline(c.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewCloseMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewCloseMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("close_handle", util.KindProtocol,

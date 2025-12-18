@@ -11,16 +11,12 @@ type Release struct {
 	Conn util.Transport
 }
 
+// eof
 func (r *Release) Handle(stmtID uint16) error {
 	err := NewPipeline(r.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewReleaseMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewReleaseMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("release_handle", util.KindProtocol,

@@ -12,33 +12,19 @@ type RawExecute struct {
 	Conn util.Transport
 }
 
+// describe + insertdone + xactstat + done + cost + eof
 func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err error) {
 	resp, err := NewPipeline(r.Conn).Execute(
-		ComposeMessages(
-			cs.NewCommandMsg(sql),
-			cs.NewNdescribeMsg(),
-			cs.NewExecuteMsg(),
-			cs.NewReleaseMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectDescribe(),
-			expectInsertDone(),
-			expectXactStat(),
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewCommandMsg(sql),
+		cs.NewNdescribeMsg(),
+		cs.NewExecuteMsg(),
+		cs.NewReleaseMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err, false, nil)
 		return
 	}
-	if len(resp) == 0 {
-		err = util.New("execute_handle", util.KindProtocol, "empty response array")
-		return
-	}
-
 	var refSerialID, serialID int64
 	for _, response := range resp {
 		switch r := response.(type) {

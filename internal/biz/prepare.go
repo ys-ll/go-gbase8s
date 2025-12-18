@@ -14,51 +14,48 @@ type Prepare struct {
 	Conn util.Transport
 }
 
-func (p *Prepare) Handle(sql string) (*protocol.DescResponse, *protocol.IdescResponse, error) {
-	var desc, idesc = &protocol.DescResponse{}, &protocol.IdescResponse{}
+// describe + insert done + done + cost + eof
+func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protocol.IdescResponse, err error) {
 	bnum := countSQLPlaceholders(sql)
 	resp, err := NewPipeline(p.Conn).Execute(
-		ComposeMessages(
-			cs.NewPrepareMsg(bnum, sql),
-			cs.NewNdescribeMsg(),
-			cs.NewWantdoneMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectDescribe(),
-			expectInsertDone(),
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewPrepareMsg(bnum, sql),
+		cs.NewNdescribeMsg(),
+		cs.NewWantdoneMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, nil, util.Wrap("prepare_handle", util.KindProtocol,
+		err = util.Wrap("prepare_handle", util.KindProtocol,
 			"failed to execute pipeline", err, false, map[string]interface{}{
 				"sql": sql,
 			})
+		return
 	}
-	if len(resp) == 0 {
-		return nil, nil, util.New("prepare_handle", util.KindProtocol,
-			"empty response array")
-	}
-	desc, ok := resp[0].(*protocol.DescResponse)
-	if !ok {
-		return nil, nil, util.Newf("prepare_handle", util.KindTypeMismatch,
-			"unexpected response type, expected *protocol.DescResponse, got %T", resp[0])
-	}
-	desc.BindNum = bnum
 
-	if bnum > 0 { //todo 验证数据个数是否相同 还没写 绑定了数据
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.DescResponse:
+			desc = r
+		default:
+			continue
+		}
+	}
+	if desc == nil {
+		err = util.New("prepare_handle", util.KindTypeMismatch, "get desc response error")
+		return
+	}
+
+	desc.BindNum = bnum
+	if bnum > 0 {
 		idesc, err = (&StmtInput{Conn: p.Conn}).Handle(desc.StmtID)
 		if err != nil {
-			return nil, nil, util.Wrap("prepare_handle", util.KindProtocol,
+			err = util.Wrap("prepare_handle", util.KindProtocol,
 				"get stmt input result response error", err, false, map[string]interface{}{
 					"stmt_id": desc.StmtID,
 				})
+			return
 		}
 	}
-	return desc, idesc, nil
+	return
 }
 
 func countSQLPlaceholders(sql string) uint16 {

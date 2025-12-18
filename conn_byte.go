@@ -35,11 +35,27 @@ func (c *Connection) ReadN(n int) ([]byte, error) {
 			return nil, fmt.Errorf("failed to set read deadline: %w", err)
 		}
 	}
-	buf := make([]byte, n)
-	if _, err := io.ReadFull(c.reader, buf); err != nil {
-		return nil, fmt.Errorf("failed to read %d bytes: %w", n, err)
+
+	out := make([]byte, 0, n)
+
+	// ① 先读 unread
+	if len(c.unread) > 0 {
+		k := min(len(c.unread), n)
+		out = append(out, c.unread[:k]...)
+		c.unread = c.unread[k:]
+		n -= k
 	}
-	return buf, nil
+
+	// ② 不够再从 socket 读
+	if n > 0 {
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(c.reader, buf); err != nil {
+			return nil, fmt.Errorf("failed to read %d bytes: %w", n, err)
+		}
+		out = append(out, buf...)
+	}
+
+	return out, nil
 }
 
 func (c *Connection) ReadFull(buf []byte) error {
@@ -53,9 +69,26 @@ func (c *Connection) ReadFull(buf []byte) error {
 			return fmt.Errorf("failed to set read deadline: %w", err)
 		}
 	}
-	if _, err := io.ReadFull(c.reader, buf); err != nil {
-		return fmt.Errorf("failed to read into buffer: %w", err)
+
+	n := len(buf)
+	pos := 0
+
+	// ① unread
+	if len(c.unread) > 0 {
+		k := min(len(c.unread), n)
+		copy(buf, c.unread[:k])
+		c.unread = c.unread[k:]
+		pos += k
+		n -= k
 	}
+
+	// ② socket
+	if n > 0 {
+		if _, err := io.ReadFull(c.reader, buf[pos:]); err != nil {
+			return fmt.Errorf("failed to read into buffer: %w", err)
+		}
+	}
+
 	return nil
 }
 
@@ -75,4 +108,17 @@ func (c *Connection) PeekN(n int) ([]byte, error) {
 		return nil, fmt.Errorf("failed to peek %d bytes: %w", n, err)
 	}
 	return data, nil
+}
+
+func (c *Connection) Unread(b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// 把数据退回到 unread 队头
+	c.unread = append(b, c.unread...)
+	return nil
 }

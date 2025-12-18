@@ -136,7 +136,7 @@ func ISSQLTYPE(t int) bool {
 }
 
 func IsSimpleType(t int) bool {
-	if t == SQLVCHAR2 || t == SQLNVCHAR2 {
+	if t == SQLVCHAR2 || t == SQLNVCHAR2 || t == SQLUNKNOWN {
 		return true
 	}
 	base := t & SQLTYPE

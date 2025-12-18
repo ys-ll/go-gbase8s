@@ -6,16 +6,16 @@ import (
 	"github.com/maktub/go-gbase8s/internal/constants"
 )
 
-type StandardResponse struct {
+type ProtocolsResponse struct {
 	SqType constants.ProtocolType
 	Len    uint16
 	Data   []byte
 }
 
-func (s *StandardResponse) PacketAttributes() (string, []PacketAttribute) {
-	return s.SqType.String(), []PacketAttribute{
-		{Key: "Len", Value: s.Len},
-		{Key: "Data", Value: s.Data},
+func (p *ProtocolsResponse) PacketAttributes() (string, []PacketAttribute) {
+	return p.SqType.String(), []PacketAttribute{
+		{Key: "Len", Value: p.Len},
+		{Key: "Data", Value: p.Data},
 	}
 }
 

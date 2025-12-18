@@ -12,36 +12,38 @@ type Fetch struct {
 	Conn util.Transport
 }
 
+// tuple + done	+ cost + eof
 func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.TupleResponse, error) {
+	// Validate input parameters
+	if desc == nil {
+		return nil, util.New("fetch_handle", util.KindProtocol, "description response cannot be nil")
+	}
 	resp, err := NewPipeline(f.Conn).Execute(
-		ComposeMessages(
-			cs.NewIdMsg(stmtID),
-			cs.NewRetTypeMsg(desc.Fields),
-			cs.NewNfetchMsg(desc.TupleSize),
-			bidir.NewEof(),
-		),
-
-		[]ResponseHandler{
-			expectTuple(),
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewIdMsg(stmtID),
+		cs.NewRetTypeMsg(desc.Fields),
+		cs.NewNfetchMsg(desc.TupleSize),
+		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_handle", util.KindProtocol,
-			"failed to execute pipeline", err, false, map[string]interface{}{
-				"stmt_id": stmtID,
+		return nil, util.Wrap("fetch_handle", util.KindProtocol, "failed to execute fetch pipeline",
+			err, false, map[string]interface{}{
+				"stmt_id":     stmtID,
+				"field_count": len(desc.Fields),
+				"tuple_size":  desc.TupleSize,
 			})
 	}
 
-	if len(resp) == 0 {
-		return nil, util.New("fetch_handle", util.KindProtocol, "empty response array")
+	for _, response := range resp {
+		switch r := response.(type) {
+		case *protocol.TupleList:
+			if r.Tuples == nil {
+				return []*protocol.TupleResponse{}, nil
+			}
+			return r.Tuples, nil
+		default:
+			continue
+		}
 	}
-	tupleResp, ok := resp[0].(*protocol.TupleList)
-	if !ok {
-		return nil, util.New("fetch_handle", util.KindTypeMismatch,
-			"unexpected response type, expected []*protocol.TupleResponse")
-	}
-	return tupleResp.Tuples, nil
+
+	return []*protocol.TupleResponse{}, nil
 }

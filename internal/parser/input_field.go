@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bytes"
+	"database/sql/driver"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -50,6 +51,15 @@ func InputField(buf *bytes.Buffer, value any, field protocol.IdescField) error {
 
 // 将任意 Go 值转换为统一类型
 func normalize(v any) UValue {
+	// Step 1: 如果 v 实现了 driver.Valuer，先调用 Value()
+	if valuer, ok := v.(driver.Valuer); ok {
+		driverVal, err := valuer.Value()
+		if err != nil {
+			return UValue{Kind: UNull}
+		}
+		return normalize(driverVal)
+	}
+
 	if v == nil {
 		return UValue{Kind: UNull}
 	}
@@ -103,7 +113,8 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype int) error {
 		return bindFloat64(buf, uv)
 	case constants.SQLDECIMAL: // todos  自增返回了decimal 无语了
 		return bindDecimal(buf, uv)
-	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2, constants.SQLLVARCHAR, constants.SQLCHAR, constants.SQLNCHAR:
+	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2,
+		constants.SQLLVARCHAR, constants.SQLCHAR, constants.SQLNCHAR, constants.SQLUNKNOWN:
 		return bindString(buf, uv)
 	case constants.SQLTEXT, constants.SQLBYTES:
 		return bindTxBy(buf, uint16(sqtype))

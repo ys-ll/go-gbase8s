@@ -11,17 +11,11 @@ type Handshake struct {
 	Conn util.Transport
 }
 
-// protocols + info
+// protocols + eof
 func (h *Handshake) Handle() error {
 	err := NewPipeline(h.Conn).ExecuteSimple(
-		ComposeMessages(
-			bidir.NewProtocols(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectProtocols(),
-			expectEof(),
-		},
+		bidir.NewProtocols(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("handshake_handle", util.KindProtocol,
@@ -29,13 +23,8 @@ func (h *Handshake) Handle() error {
 	}
 
 	err = NewPipeline(h.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewInfoMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectEof(),
-		},
+		cs.NewInfoMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("handshake_handle", util.KindProtocol,

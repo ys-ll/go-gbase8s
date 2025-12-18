@@ -11,16 +11,11 @@ type Rollback struct {
 	Conn util.Transport
 }
 
+// xact_stat + eof
 func (r *Rollback) Handle() error {
 	err := NewPipeline(r.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewRbworkMsg(),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectXactStat(),
-			expectEof(),
-		},
+		cs.NewRbworkMsg(),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("rollback_handle", util.KindProtocol,

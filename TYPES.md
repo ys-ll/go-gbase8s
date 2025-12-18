@@ -99,3 +99,14 @@ S->C (13)                               Time: 2025-12-12 01:31:01.68890
 ERROR: Invalid msg type: 32000 (0x7d00).  Reset Message to skip forward to next packet!
 
 
+
+
+		case "delimident":
+			var isBool bool
+			cfg.Delimident, isBool = readBool(value)
+			if !isBool {
+				return fmt.Errorf("invalid boolean value for delimident parameter: %s (expected true/false/1/0)", value)
+			}
+			if cfg.Delimident {
+				cfg.Params[key] = "y"
+			}

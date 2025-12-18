@@ -44,8 +44,7 @@ func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
 		return nil, fmt.Errorf("failed to prepare bind arguments: %w", err)
 	}
 
-	exec := &biz.Execute{Conn: stmt.conn}
-	affectedRow, insertId, err := exec.Handle(stmt.stmtID, stmt.idesc, parseParams)
+	affectedRow, insertId, err := (&biz.Execute{Conn: stmt.conn}).Handle(stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}

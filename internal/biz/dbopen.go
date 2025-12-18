@@ -11,17 +11,11 @@ type DBOpen struct {
 	Conn util.Transport
 }
 
+// done + cost + eof
 func (d *DBOpen) Handle(dbname string) error {
 	err := NewPipeline(d.Conn).ExecuteSimple(
-		ComposeMessages(
-			cs.NewDBOpenMsg(dbname),
-			bidir.NewEof(),
-		),
-		[]ResponseHandler{
-			expectDone(),
-			expectCost(),
-			expectEof(),
-		},
+		cs.NewDBOpenMsg(dbname),
+		bidir.NewEof(),
 	)
 	if err != nil {
 		return util.Wrap("dbopen_handle", util.KindProtocol,

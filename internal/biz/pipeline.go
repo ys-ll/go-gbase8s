@@ -12,6 +12,12 @@ import (
 
 const DefaultBufferSize = 1024
 
+// Message 消息接口
+type Message interface {
+	protocol.PacketLoggable
+	EncodeMsg() ([]byte, error)
+}
+
 type Pipeline struct {
 	conn util.Transport
 	buf  []byte
@@ -54,55 +60,116 @@ func (p *Pipeline) Flush() error {
 	return err
 }
 
-// Expect 接收并处理响应（核心方法）
-func (p *Pipeline) Expect(handlers ...ResponseHandler) ([]interface{}, error) {
-	if err := p.checkError(); err != nil {
-		return nil, util.Wrap("pipeline_expect", util.KindProtocol,
-			"error checking failed", err, false, nil)
-	}
-
-	results := make([]interface{}, 0, len(handlers))
-	for i, handler := range handlers {
-		result, err := handler(p.conn)
+// checkHandlers 接收并处理响应（核心方法）
+func (p *Pipeline) checkHandlers() ([]interface{}, error) {
+	results := make([]interface{}, 0)
+	var errRep error
+	var first bool = true
+	for true {
+		var isSkip bool
+		sqTypeBytes, err := p.conn.ReadN(2)
 		if err != nil {
-			return nil, util.Wrap("pipeline_expect", util.KindProtocol,
-				"handler failed", err, false, map[string]interface{}{
-					"handler_index": i,
-				})
+			return nil, util.Wrap("pipeline_check_error", util.KindIO,
+				"failed to peek protocol type", err, false, nil)
 		}
-		results = append(results, result)
-		protocol.NewProtocolLogger().TraceReceive(result, i == 0)
+		sqType := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
+		var resp protocol.PacketLoggable
+		switch sqType {
+		case constants.SQ_ERR:
+			resp, err = sc.NewErrorResp().DecodeMsg(p.conn)
+			errRep = util.Newf("pipeline_check_error", util.KindProtocol, "server returned error: %s", resp)
+		case constants.SQ_EOT:
+			isSkip = true
+			resp, err = bidir.NewEof().DecodeMsg(p.conn)
+		case constants.SQ_EXIT:
+			isSkip = true
+			resp, err = bidir.NewExit().DecodeMsg(p.conn)
+		case constants.SQ_DONE:
+			resp, err = sc.NewDoneResp().DecodeMsg(p.conn)
+		case constants.SQ_COST:
+			resp, err = sc.NewCostResp().DecodeMsg(p.conn)
+		case constants.SQ_PROTOCOLS:
+			resp, err = bidir.NewProtocols().DecodeMsg(p.conn)
+		case constants.SQ_IDESCRIBE:
+			resp, err = sc.NewIdescribeResp().DecodeMsg(p.conn)
+		case constants.SQ_DESCRIBE:
+			resp, err = sc.NewDescribeResp().DecodeMsg(p.conn)
+		case constants.SQ_INSERTDONE:
+			resp, err = sc.NewInsertDoneResp().DecodeMsg(p.conn)
+		case constants.SQ_XACTSTAT:
+			resp, err = sc.NewXactstatResp().DecodeMsg(p.conn)
+		case constants.SQ_TUPLE:
+			var tuples []*protocol.TupleResponse
+			var tuple *protocol.TupleResponse
+			for {
+				tuple, err = sc.NewTupleResp().DecodeMsg(p.conn)
+				if err != nil {
+					return nil, util.Wrap("pipeline_check_handlers", util.KindProtocol,
+						"failed to decode blob response", err, false, nil)
+				}
+				tuples = append(tuples, tuple)
+
+				typeBytes, err := p.conn.ReadN(2)
+				if err != nil {
+					return nil, util.Wrap("pipeline_check_handlers", util.KindIO,
+						"failed to read next protocol type", err, false, nil)
+				}
+				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
+				if nextType != constants.SQ_TUPLE {
+					p.conn.Unread(typeBytes)
+					break
+				}
+			}
+			resp = &protocol.TupleList{Tuples: tuples}
+		case constants.SQ_BLOB:
+			var data []byte
+			for {
+				blob, err := sc.NewBlobResp().DecodeMsg(p.conn)
+				if err != nil {
+					return nil, util.Wrap("pipeline_check_handlers", util.KindProtocol,
+						"failed to decode blob response", err, false, nil)
+				}
+				if len(blob) == 0 {
+					break
+				}
+				data = append(data, blob...)
+				typeBytes, err := p.conn.ReadN(2)
+				if err != nil {
+					return nil, util.Wrap("pipeline_check_handlers", util.KindIO,
+						"failed to read next protocol type", err, false, nil)
+				}
+				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
+				if nextType != constants.SQ_BLOB {
+					p.conn.Unread(typeBytes)
+					break
+				}
+			}
+			resp = &protocol.BlobResponse{
+				Data:   data,
+				SqType: constants.SQ_BLOB,
+			}
+		}
+		if err != nil {
+			return nil, util.Wrap("pipeline_check_error", util.KindProtocol,
+				"failed to decode done response", err, false, nil)
+		}
+		protocol.NewProtocolLogger().TraceReceive(resp, first)
+		if first {
+			first = false
+		}
+		results = append(results, resp)
+		if isSkip {
+			break
+		}
+	}
+	if errRep != nil {
+		return nil, errRep
 	}
 	return results, nil
 }
 
-// checkError 检查是否收到错误响应（关键方法）
-func (p *Pipeline) checkError() error {
-	sqTypeBytes, err := p.conn.PeekN(2)
-	if err != nil {
-		return util.Wrap("pipeline_check_error", util.KindIO,
-			"failed to peek protocol type", err, false, nil)
-	}
-	sqType := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
-	if sqType == constants.SQ_ERR {
-		errorResp, err := sc.NewErrorResp().DecodeMsg(p.conn)
-		if err != nil {
-			return util.Wrap("pipeline_check_error", util.KindProtocol,
-				"failed to decode error response", err, false, nil)
-		}
-		_, err = bidir.NewEof().DecodeMsg(p.conn)
-		if err != nil {
-			return util.Wrap("pipeline_check_error", util.KindProtocol,
-				"failed to decode eof response", err, false, nil)
-		}
-		return util.Newf("pipeline_check_error", util.KindProtocol,
-			"server returned error: %s", errorResp)
-	}
-	return nil
-}
-
 // Execute 便捷方法：发送 + 接收
-func (p *Pipeline) Execute(msgs []Message, handlers []ResponseHandler) ([]interface{}, error) {
+func (p *Pipeline) Execute(msgs ...Message) ([]interface{}, error) {
 	if err := p.Send(msgs...); err != nil {
 		return nil, util.Wrap("pipeline_execute", util.KindProtocol,
 			"failed to send messages", err, false, nil)
@@ -112,7 +179,7 @@ func (p *Pipeline) Execute(msgs []Message, handlers []ResponseHandler) ([]interf
 			"failed to flush messages", err, false, nil)
 	}
 
-	results, err := p.Expect(handlers...)
+	results, err := p.checkHandlers()
 	if err != nil {
 		return nil, util.Wrap("pipeline_execute", util.KindProtocol,
 			"failed to expect responses", err, false, nil)
@@ -120,7 +187,7 @@ func (p *Pipeline) Execute(msgs []Message, handlers []ResponseHandler) ([]interf
 	return results, nil
 }
 
-func (p *Pipeline) ExecuteSimple(msgs []Message, handlers []ResponseHandler) error {
-	_, err := p.Execute(msgs, handlers)
+func (p *Pipeline) ExecuteSimple(msgs ...Message) error {
+	_, err := p.Execute(msgs...)
 	return err
 }
