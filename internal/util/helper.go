@@ -25,6 +25,13 @@ func ToString(v any) string {
 	}
 }
 
+func BoolToUInt16(b bool) uint16 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func CompressWhitespace(s string) string {
 	var whitespaceRe = regexp.MustCompile(`\s+`)
 	return whitespaceRe.ReplaceAllString(strings.TrimSpace(s), " ")

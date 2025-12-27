@@ -93,6 +93,12 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 			resp, err = sc.NewInsertDoneResp().DecodeMsg(p.conn)
 		case constants.SQ_XACTSTAT:
 			resp, err = sc.NewXactstatResp().DecodeMsg(p.conn)
+		case constants.SQ_GETROUTINE:
+			resp, err = bidir.NewGetroutineResp().DecodeMsg(p.conn)
+		case constants.SQ_FPROUTINE:
+			resp, err = sc.NewFproutineResp().DecodeMsg(p.conn)
+		case constants.SQ_LODATA:
+			resp, err = bidir.NewLodataResp().DecodeMsg(p.conn)
 		case constants.SQ_TUPLE:
 			var tuples []*protocol.TupleResponse
 			var tuple *protocol.TupleResponse

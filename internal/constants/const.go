@@ -6,12 +6,8 @@ import (
 )
 
 const (
-	LayoutDt9  = "20060102150405.999999999"
 	LayoutDt5  = "20060102150405.99999"
 	LayoutDate = "2006-01-02"
-
-	DecZero      = 0x80
-	DecFirstByte = 0x7F
 
 	IndicatorNull    = -1 // value  null
 	IndicatorNotNull = 0  //value not null
@@ -52,6 +48,7 @@ const (
 	SQLUDTFIXED = 41
 	SQLSTREAM   = SQLUDTFIXED //SQLUDTFIXED 的同义词
 	SQLREFSER8  = 42
+
 	// 这些类型由前端使用，它们不是后端中的真实主要类型
 	SQLLVARCHAR  = 43
 	SQLSENDRECV  = 44
@@ -71,6 +68,11 @@ const (
 
 	SQLVCHAR2  = 63
 	SQLNVCHAR2 = 64
+
+	SQLJSON = 43  // json -> SQLLVARCHAR
+	SQLBSON = 43  // bson -> SQLLVARCHAR
+	SQLCLOB = 191 // 虚拟id
+	SQLBLOB = 192
 
 	SQLMAXTYPES   = 63
 	SQLLABEL      = SQLINT
@@ -160,12 +162,22 @@ func UdtConv(t int, extId uint32) (sqtype int) {
 		switch extId {
 		case 1:
 			sqtype = SQLLVARCHAR
+		case 2:
+			sqtype = SQLSENDRECV
 		case 3:
 			sqtype = SQLIMPEXP
 		case 4:
 			sqtype = SQLIMPEXPBIN
 		case 5:
 			sqtype = SQLBOOL
+		case 10:
+			sqtype = SQLBLOB
+		case 11:
+			sqtype = SQLCLOB
+		case 25:
+			sqtype = SQLJSON
+		case 26:
+			sqtype = SQLBSON
 		default:
 			sqtype = SQLUDTFIXED
 		}

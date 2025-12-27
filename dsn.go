@@ -1,14 +1,15 @@
 package gbase8s
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
 
-// Constants for default values and parameter keys
 const (
 	defaultSqlmode = "gbase"
 	defaultPort    = "9086"
@@ -17,7 +18,8 @@ const (
 type Config struct {
 	User         string
 	Passwd       string
-	Addr         string //"127.0.0.1:9086" for "tcp"
+	Addr         string // ip:port
+	SqlHostFile  string
 	DBName       string
 	Params       map[string]string
 	Timeout      time.Duration // Dial timeout
@@ -42,11 +44,11 @@ func NewConfig() *Config {
 		Timeout:      6 * time.Second,
 		ReadTimeout:  3 * time.Second,
 		WriteTimeout: 3 * time.Second,
+		ParseTime:    true,
 	}
 	return cfg
 }
 
-// ParseDSN parses the DSN string to a Config
 func ParseDSN(dsn string) (cfg *Config, err error) {
 	if dsn == "" {
 		return nil, fmt.Errorf("DSN string cannot be empty")
@@ -64,23 +66,28 @@ func ParseDSN(dsn string) (cfg *Config, err error) {
 		}
 	}
 
-	host, port, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		return nil, fmt.Errorf("failed to host and port parameters: %w", err)
-	}
-	if port == "" {
-		port = defaultPort
-
-	}
-	cfg.Addr = net.JoinHostPort(host, port)
-
 	cfg.DBName = strings.TrimPrefix(u.Path, "/")
 
-	// Parse query parameters
 	if u.RawQuery != "" {
 		if err := parseParams(cfg, u.RawQuery); err != nil {
 			return nil, fmt.Errorf("failed to parse DSN parameters: %w", err)
 		}
+	}
+
+	if cfg.SqlHostFile != "" {
+		servername, protocol, host, port, err := parseSQLHostFile(cfg.SqlHostFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse SQLHOST file: %w", err)
+		}
+		cfg.GbasedbtServer = servername
+		cfg.Protocol = protocol
+		cfg.Addr = net.JoinHostPort(host, port)
+	} else if u.Host != "" {
+		host, port := u.Hostname(), u.Port()
+		if port == "" {
+			port = defaultPort
+		}
+		cfg.Addr = net.JoinHostPort(host, port)
 	}
 	return
 }
@@ -98,58 +105,59 @@ func parseParams(cfg *Config, params string) (err error) {
 		case "sqlmode":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid URL encoding for sqlmode parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid sqlmode encoding: %w", err)
 			}
 			cfg.Sqlmode = name
 			cfg.Params["GBASE_DBACCESS_RUN_MODE"] = name // export GBASE_DBACCESS_RUN_MODE=mysql
 		case "protocol":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid URL encoding for protocol parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid protocol encoding: %w", err)
 			}
 			cfg.Protocol = name
 		case "gbasedbtserver":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid URL encoding for gbasedbtserver parameter '%s': %w", value, err)
+				return fmt.Errorf("invalid gbasedbtserver encoding: %w", err)
 			}
 			cfg.GbasedbtServer = name
-		// time.Time parsing
+		case "sqlhostfile":
+			hostFile, err := url.QueryUnescape(value)
+			if err != nil {
+				return fmt.Errorf("invalid sqlhostfile encoding: %w", err)
+			}
+			cfg.SqlHostFile = hostFile
 		case "parsetime":
 			var isBool bool
 			cfg.ParseTime, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid boolean value for parsetime parameter: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("invalid parsetime value: %s (expected true/false/1/0)", value)
 			}
-		// Dial Timeout
 		case "timeout":
 			cfg.Timeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for timeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
+				return fmt.Errorf("invalid timeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
 			}
-		// I/O read Timeout
 		case "readtimeout":
 			cfg.ReadTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for readtimeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
+				return fmt.Errorf("invalid readtimeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
 			}
-		// I/O write Timeout
 		case "writetimeout":
 			cfg.WriteTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid duration format for writetimeout parameter '%s': must include unit (e.g., '3s', '5ms'). Details: %w", value, err)
+				return fmt.Errorf("invalid writetimeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
 			}
-
 		case "glog":
 			var isBool bool
 			cfg.EnableLog, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid boolean value for glog parameter: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("invalid glog value: %s (expected true/false/1/0)", value)
 			}
 		default: // 环境变量 默认大写
 			val, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid URL encoding for parameter '%s': %w", key, err)
+				return fmt.Errorf("invalid %s encoding: %w", key, err)
 			}
 			key = strings.ToUpper(key)
 			cfg.Params[key] = val
@@ -166,18 +174,15 @@ func (cfg *Config) Clone() *Config {
 			cp.Params[k] = v
 		}
 	}
-
 	if cfg.Logger == nil {
-		cfg.Logger = defaultLogger
+		cp.Logger = defaultLogger
 	}
 	return &cp
 }
 
-// "gbase8s://user:pwd@127.0.0.1:9086/testdb?gbasedbtServer=gbase8s&protocol=onsoctcp&delimident=1&sqlmode=oracle"
 func (cfg *Config) FormatDSN() string {
 	var sb strings.Builder
 	sb.WriteString("gbase8s://")
-	// 用户信息
 	if cfg.User != "" {
 		sb.WriteString(cfg.User)
 		if cfg.Passwd != "" {
@@ -187,42 +192,32 @@ func (cfg *Config) FormatDSN() string {
 		sb.WriteString("@")
 	}
 
-	// 协议和地址
 	if cfg.Addr != "" {
 		sb.WriteString(cfg.Addr)
 	}
 
-	// 数据库名
 	sb.WriteString("/")
 	sb.WriteString(cfg.DBName)
 
 	params := make([]string, 0)
-
-	// 写入结构体显式字段
 	if cfg.ParseTime {
 		params = append(params, "parseTime=true")
 	}
-
 	if len(cfg.Sqlmode) > 0 {
 		params = append(params, "sqlmode="+url.QueryEscape(cfg.Sqlmode))
 	}
-
 	if len(cfg.Protocol) > 0 {
 		params = append(params, "protocol="+url.QueryEscape(cfg.Protocol))
 	}
-
 	if len(cfg.GbasedbtServer) > 0 {
 		params = append(params, "gbasedbtServer="+url.QueryEscape(cfg.GbasedbtServer))
 	}
-
 	if cfg.Timeout > 0 {
 		params = append(params, "timeout="+cfg.Timeout.String())
 	}
-
 	if cfg.ReadTimeout > 0 {
 		params = append(params, "readTimeout="+cfg.ReadTimeout.String())
 	}
-
 	if cfg.WriteTimeout > 0 {
 		params = append(params, "writeTimeout="+cfg.WriteTimeout.String())
 	}
@@ -235,4 +230,33 @@ func (cfg *Config) FormatDSN() string {
 		sb.WriteString(strings.Join(params, "&"))
 	}
 	return sb.String()
+}
+
+func parseSQLHostFile(filepath string) (sername, protocol, host, port string, err error) {
+	file, err := os.Open(filepath)
+	if err != nil {
+		err = fmt.Errorf("failed to open SQLHOST file: %w", err)
+		return
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file) // gbaseserver onsoctcp 127.0.0.1 9089
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) >= 4 { // 先 返回找到的第一个有效的主机和端口，后面可能有group啥的情况
+			return parts[0], parts[1], parts[2], parts[3], nil
+		}
+	}
+
+	err = scanner.Err()
+	if err != nil {
+		err = fmt.Errorf("error reading SQLHOST file: %w", err)
+	} else {
+		err = fmt.Errorf("no valid host and port found in SQLHOST file")
+	}
+	return
 }

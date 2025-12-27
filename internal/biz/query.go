@@ -17,7 +17,7 @@ func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any)
 	resp, err := NewPipeline(q.Conn).Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
-		cs.NewBindMsg(args, idesc),
+		cs.NewBindMsg(args, idesc, nil),
 		cs.NewOpenMsg(),
 		bidir.NewEof(),
 	)

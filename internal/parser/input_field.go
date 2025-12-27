@@ -3,7 +3,6 @@ package parser
 import (
 	"bytes"
 	"database/sql/driver"
-	"encoding/binary"
 	"fmt"
 	"math"
 	"reflect"
@@ -16,12 +15,7 @@ import (
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-const (
-	FloatPrecision    = 0x1400
-	DateTimePrecision = 0x130f
-	BoolTrueBytes     = "\x00\x00\x00\x01\x01\x00"
-	BoolFalseBytes    = "\x00\x00\x00\x01\x00\x00"
-)
+type LoWorkFunc func(string) (string, error)
 
 type UnifiedType int
 
@@ -45,14 +39,14 @@ type UValue struct {
 	Time time.Time
 }
 
-func InputField(buf *bytes.Buffer, value any, field protocol.IdescField) error {
+func InputField(buf *bytes.Buffer, value any, field protocol.IdescField, interFunc LoWorkFunc) error {
 	uv := normalize(value)
 	var sqtype int
 	sqtype = constants.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
 	if sqtype == int(field.SqlType) {
 		sqtype = constants.MASKNONULL(int(field.SqlType))
 	}
-	return bind(buf, uv, sqtype)
+	return bind(buf, uv, sqtype, field.ExtInfo.ExtTypeName, interFunc)
 }
 
 // 将任意 Go 值转换为统一类型
@@ -105,7 +99,7 @@ func normalize(v any) UValue {
 	return UValue{Kind: UString, S: fmt.Sprintf("%v", v)}
 }
 
-func bind(buf *bytes.Buffer, uv UValue, sqtype int) error {
+func bind(buf *bytes.Buffer, uv UValue, sqtype int, extName string, interFunc LoWorkFunc) error {
 	if uv.Kind == UNull {
 		return writeNullValue(buf)
 	}
@@ -125,25 +119,54 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype int) error {
 			sqtype = constants.SQLCHAR
 		}
 	}
+
+	// 以下逻辑须统一处理  太乱了
+	if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
+		util.WriteUShort(buf, constants.SQLSENDRECV)
+		util.WritePadLenBlkStr(buf, "gbasedbt")
+		util.WritePadLenBlkStr(buf, extName)
+		return bindBlobOrClob(buf, uv, interFunc)
+	}
+
+	util.WriteUShort(buf, uint16(sqtype))
+	if !constants.IsSimpleType(sqtype) { // 特殊类型的 extname exttype 统一处理
+		util.WritePadLenBlkStr(buf, "gbasedbt")
+		util.WritePadLenBlkStr(buf, extName)
+	}
+	util.WriteShort(buf, constants.IndicatorNotNull)
 	switch sqtype {
-	case constants.SQLSMINT, constants.SQLINT, constants.SQLSERIAL, constants.SQLBIGINT, constants.SQLBIGSERIAL,
-		constants.SQLINT8, constants.SQLSERIAL8:
+	case constants.SQLSMINT:
+		return bindSmInt(buf, uv)
+	case constants.SQLINT, constants.SQLSERIAL:
 		return bindInt(buf, uv)
-	case constants.SQLSMFLOAT, constants.SQLFLOAT:
+	case constants.SQLINT8, constants.SQLSERIAL8:
+		return bindInt8(buf, uv)
+	case constants.SQLBIGINT, constants.SQLBIGSERIAL:
+		return bindBigInt(buf, uv)
+	case constants.SQLSMFLOAT:
+		return bindFloat32(buf, uv)
+	case constants.SQLFLOAT:
 		return bindFloat64(buf, uv)
 	case constants.SQLMONEY, constants.SQLDECIMAL:
 		return bindDecimal(buf, uv)
-	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2,
-		constants.SQLLVARCHAR, constants.SQLCHAR, constants.SQLNCHAR:
-		return bindString(buf, uv)
-	case constants.SQLTEXT, constants.SQLBYTES:
-		return bindTextOrBytes(buf, uint16(sqtype))
 	case constants.SQLBOOL:
 		return bindBool(buf, uv)
-	case constants.SQLDTIME, constants.SQLDATE:
+	case constants.SQLDATE:
+		return bindDate(buf, uv)
+	case constants.SQLDTIME, constants.SQLINTERVAL:
 		return bindDateTime(buf, uv)
-	case constants.SQLINTERVAL:
-		return bindDateTime(buf, uv)
+	case constants.SQLCHAR, constants.SQLNCHAR,
+		constants.SQLVCHAR, constants.SQLNVCHAR,
+		constants.SQLVCHAR2, constants.SQLNVCHAR2:
+		return bindString(buf, uv)
+	case constants.SQLTEXT, constants.SQLBYTES:
+		return bindTextOrBytes(buf)
+	case constants.SQLLVARCHAR: // SQLLVARCHAR( bson, json)
+		return bindLString(buf, uv)
+	case constants.SQLUDTFIXED:
+		return bindUdt(buf, uv)
+	case constants.SQLUDTVAR, constants.SQLSENDRECV: // 转换类型 虚拟
+		return bindUdt(buf, uv)
 	default:
 		return util.Newf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", sqtype)
 	}
@@ -156,15 +179,53 @@ func writeNullValue(buf *bytes.Buffer) error {
 	util.WriteShort(buf, constants.Precision0)
 	return nil
 }
+
+func bindSmInt(buf *bytes.Buffer, uv UValue) error {
+	val, err := uv.toInt64()
+	if err != nil {
+		return util.Wrap("bind_smint", util.KindInvalidArg, "failed to convert value to integer", err)
+	}
+	util.WriteUShort(buf, preMake(5, 0))
+	util.WriteShort(buf, int16(val))
+	return nil
+}
+
 func bindInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
 		return util.Wrap("bind_int", util.KindInvalidArg, "failed to convert value to integer", err)
 	}
-	util.WriteUShort(buf, constants.SQLBIGINT)
-	util.WriteShort(buf, constants.IndicatorNotNull)
+	util.WriteUShort(buf, preMake(10, 0))
+	util.WriteInt(buf, int32(val))
+	return nil
+}
+
+func bindInt8(buf *bytes.Buffer, uv UValue) error {
+	val, err := uv.toInt64()
+	if err != nil {
+		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer", err)
+	}
+	util.WriteUShort(buf, preMake(19, 0))
+	util.WriteInt64AsGbInt8(buf, val)
+	return nil
+}
+func bindBigInt(buf *bytes.Buffer, uv UValue) error {
+	val, err := uv.toInt64()
+	if err != nil {
+		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer", err)
+	}
 	util.WriteUShort(buf, preMake(19, 0))
 	util.WriteLong(buf, val)
+	return nil
+}
+
+func bindFloat32(buf *bytes.Buffer, uv UValue) error {
+	val, err := uv.toFloat64()
+	if err != nil {
+		return util.Wrap("bind_float32", util.KindInvalidArg, "failed to convert value to float64", err)
+	}
+	util.WriteUShort(buf, constants.Precision0)
+	util.WriteUInt(buf, math.Float32bits(float32(val)))
 	return nil
 }
 
@@ -173,34 +234,24 @@ func bindFloat64(buf *bytes.Buffer, uv UValue) error {
 	if err != nil {
 		return util.Wrap("bind_float64", util.KindInvalidArg, "failed to convert value to float64", err)
 	}
-	util.WriteUShort(buf, constants.SQLFLOAT)
-	util.WriteShort(buf, constants.IndicatorNotNull)
-	util.WriteUShort(buf, FloatPrecision)
-	bits := math.Float64bits(val)
-	if err := binary.Write(buf, binary.BigEndian, bits); err != nil {
-		return util.Wrap("bind_float64", util.KindIO, "failed to write float64 value", err)
-	}
+	util.WriteUShort(buf, constants.Precision0)
+	util.WriteULong(buf, math.Float64bits(val))
 	return nil
 }
 func bindDecimal(buf *bytes.Buffer, uv UValue) error {
-	return bindString(buf, uv)
-}
-
-func bindString(buf *bytes.Buffer, uv UValue) error {
-	s := uv.String()
-	util.WriteUShort(buf, constants.SQLCHAR)
-	util.WriteShort(buf, constants.IndicatorNotNull)
-	util.WriteShort(buf, constants.Precision0)
-	util.WritePadLenBlkStr(buf, s)
-	return nil
-}
-
-func bindTextOrBytes(buf *bytes.Buffer, t uint16) error {
-	util.WriteUShort(buf, t)
-	util.WriteShort(buf, constants.IndicatorNotNull)
-	util.WriteShort(buf, constants.Precision0)
-	tmpblob := tBlob{}
-	util.WriteBytes(buf, tmpblob.Serialize())
+	s := uv.toString()
+	dec := util.NewDecimalByStr(s)
+	prec, scale := dec.ToPrec()
+	util.WriteUShort(buf, preMake(uint8(prec), uint8(scale))) // 0x130f
+	byLen := int16(dec.Ndgts + 1)
+	if dec.Ndgts == 0 {
+		byLen = 2 // 标记符号位  + 值为0空
+	}
+	util.WriteShort(buf, byLen)
+	util.WriteBytes(buf, dec.ToByte())
+	if byLen%2 != 0 {
+		util.WriteByte(buf, 0x00)
+	}
 	return nil
 }
 
@@ -209,28 +260,67 @@ func bindBool(buf *bytes.Buffer, uv UValue) error {
 	if err != nil {
 		return util.Wrap("bind_bool", util.KindInvalidArg, "failed to convert value to boolean", err)
 	}
-	util.WriteUShort(buf, constants.SQLBOOL)
-	util.WritePadLenBlkStr(buf, "")
-	util.WritePadLenBlkStr(buf, "")
-	util.WriteShort(buf, constants.IndicatorNotNull)
-	util.WriteShort(buf, constants.Precision0)
+	util.WriteUShort(buf, constants.Precision0)
+	util.WriteInt(buf, 1) // length
 	if b {
-		buf.WriteString(BoolTrueBytes)
+		util.WriteBytes(buf, []byte{0x01, 0x00})
 	} else {
-		buf.WriteString(BoolFalseBytes)
+		util.WriteBytes(buf, []byte{0x00, 0x00})
 	}
+	return nil
+}
+
+func bindString(buf *bytes.Buffer, uv UValue) error {
+	s := uv.toString()
+	util.WriteUShort(buf, constants.Precision0)
+	util.WritePadLenBlkStr(buf, s)
+	return nil
+}
+
+func bindTextOrBytes(buf *bytes.Buffer) error {
+	util.WriteUShort(buf, constants.Precision0)
+	tmpblob := tBlob{}
+	util.WriteBytes(buf, tmpblob.Serialize())
+	return nil
+}
+func bindLString(buf *bytes.Buffer, uv UValue) error {
+	s := uv.toString()
+	util.WriteUShort(buf, constants.Precision0)
+	util.WritePad4LenBlkStr(buf, s)
+	return nil
+}
+
+func bindUdt(buf *bytes.Buffer, uv UValue) error {
+	s := uv.toString()
+	util.WriteUShort(buf, constants.Precision0)
+	util.WritePad4LenBlkStr(buf, s)
+	return nil
+}
+
+func bindBlobOrClob(buf *bytes.Buffer, uv UValue, callbackFunc LoWorkFunc) error {
+	util.WriteUShort(buf, constants.IndicatorNotNull)
+	util.WriteUShort(buf, constants.Precision0)
+	if callbackFunc != nil { // 使用全局回调函数处理 BLOB/CLOB
+		data, err := callbackFunc(uv.toString())
+		if err != nil {
+			return err
+		}
+		return util.WritePad4LenBlkStr(buf, data)
+	}
+	return util.Newf("bind_blob", util.KindInvalidArg, "no blob handler set for BLOB/CLOB type")
+}
+
+func bindDate(buf *bytes.Buffer, uv UValue) error {
+	t := uv.toDate()
+	util.WriteUShort(buf, preMake(10, 0))
+	util.WriteInt(buf, (util.NewGDate()).DateToDays(t))
 	return nil
 }
 
 // time.Time
 func bindDateTime(buf *bytes.Buffer, uv UValue) error {
-	if uv.Kind != UTime {
-		return bindString(buf, uv)
-	}
-	t := uv.Time
-	util.WriteUShort(buf, constants.SQLDTIME)
-	util.WriteShort(buf, constants.IndicatorNotNull)
-	util.WriteUShort(buf, DateTimePrecision)
+	t := uv.toDate()
+	util.WriteUShort(buf, 0x130f)
 	dtBytes, dtLen := encodeDateTime(t)
 	util.WriteShort(buf, dtLen)
 	util.WriteBytes(buf, dtBytes)
@@ -239,30 +329,30 @@ func bindDateTime(buf *bytes.Buffer, uv UValue) error {
 
 func encodeDateTime(dt time.Time) ([]byte, int16) {
 	ts := dt.Format(constants.LayoutDt5)
-	cleanTs := strings.ReplaceAll(ts, ".", "")
-	result := []byte{0xC7} // 因为整数部分的指数是固定的
-	length := len(cleanTs)
-	for i := 0; i < length; i += 2 { // 遍历字符串，每两位取一次
-		if i+1 < length { // 情况 A: 剩余至少两位 (例如 "20") // Atoi("20") = 20 -> hex: 0x14
-			val, _ := strconv.Atoi(cleanTs[i : i+2])
-			result = append(result, byte(val))
-		} else { // 情况 B: 只剩最后一位 (例如 "3") // 根据示例 123 -> 12, 30 (0x0c, 0x1e)，最后一位需 * 10
-			val, _ := strconv.Atoi(cleanTs[i : i+1])
-			result = append(result, byte(val*10))
+	digits := strings.ReplaceAll(ts, ".", "")
+	buf := make([]byte, 0, 1+(len(digits)+1)/2)
+	buf = append(buf, byte(0xC7)) // 因为整数部分的指数是固定的
+	for i := 0; i < len(digits); i += 2 {
+		if i+1 < len(digits) { // 情况 A: 剩余至少两位 (例如 "20") // Atoi("20") = 20 -> hex: 0x14
+			hi := digits[i] - '0'
+			lo := digits[i+1] - '0'
+			buf = append(buf, hi*10+lo)
+		} else { // 最后一位，右补 0 情况 B: 只剩最后一位("3") 根据示例 123 -> 12, 30 (0x0c, 0x1e)，最后一位需 * 10
+			buf = append(buf, (digits[i]-'0')*10)
 		}
 	}
-	byLen := int16(len(result))
+	byLen := int16(len(buf))
 	if byLen%2 != 0 {
-		result = append(result, 0x00)
+		buf = append(buf, 0x00)
 	}
-	return result, byLen
+	return buf, byLen
 }
 
 func preMake(x, y uint8) uint16 {
 	return (uint16(x) << 8) + uint16(y)
 }
 
-func (uv UValue) String() string {
+func (uv UValue) toString() string {
 	switch uv.Kind {
 	case UString:
 		return uv.S
@@ -288,7 +378,7 @@ func (uv UValue) toInt64() (int64, error) {
 	case UString:
 		return strconv.ParseInt(uv.S, 10, 64)
 	default:
-		return strconv.ParseInt(uv.String(), 10, 64)
+		return strconv.ParseInt(uv.toString(), 10, 64)
 	}
 }
 
@@ -301,7 +391,7 @@ func (uv UValue) toFloat64() (float64, error) {
 	case UString:
 		return strconv.ParseFloat(uv.S, 64)
 	default:
-		return strconv.ParseFloat(uv.String(), 64)
+		return strconv.ParseFloat(uv.toString(), 64)
 	}
 }
 
@@ -314,6 +404,39 @@ func (uv UValue) toBool() (bool, error) {
 	case UInt64:
 		return uv.I64 != 0, nil
 	default:
-		return strconv.ParseBool(uv.String())
+		return strconv.ParseBool(uv.toString())
 	}
+}
+
+func (uv UValue) toDate() time.Time {
+	switch uv.Kind {
+	case UTime:
+		return uv.Time
+	case UString:
+		for _, layout := range layouts {
+			if t, err := time.Parse(layout, uv.S); err == nil {
+				return t
+			}
+		}
+		return time.Time{}
+	case UInt64:
+		return time.Unix(uv.I64, 0)
+	default:
+		return time.Time{} // 返回零值
+	}
+}
+
+var layouts = []string{
+	"2006",
+	"2006-01",
+	"2006-01-02",
+	"2006-01-02 15",
+	"2006-01-02 15:04",
+	"2006-01-02 15:04:05",
+	"2006-01-02 15:04:05.0",
+	"2006-01-02 15:04:05.00",
+	"2006-01-02 15:04:05.000",
+	"2006-01-02 15:04:05.0000",
+	"2006-01-02 15:04:05.00000",
+	"2006-01-02 15:04:05.000000",
 }

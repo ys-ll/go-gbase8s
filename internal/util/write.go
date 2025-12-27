@@ -31,6 +31,37 @@ func WriteLong(buf *bytes.Buffer, v int64) error {
 	return binary.Write(buf, binary.BigEndian, v)
 }
 
+func WriteInt64AsGbInt8(buf *bytes.Buffer, value int64) error {
+	var sign int16
+	var data0, data1 uint32
+	// if value == 0 { // 符号：0 = NULL，1 = 正数，-1 = 负数
+	// 	sign = 0
+	// 	data0 = 0
+	// 	data1 = 0
+	// } else
+	if value >= 0 {
+		sign = 1
+		unsignedVal := uint64(value)
+		data0 = uint32(unsignedVal & 0xFFFFFFFF)         // 低32位
+		data1 = uint32((unsignedVal >> 32) & 0xFFFFFFFF) // 高32位
+	} else {
+		sign = -1
+		unsignedVal := uint64(-value)
+		data0 = uint32(unsignedVal & 0xFFFFFFFF)         // 低32位
+		data1 = uint32((unsignedVal >> 32) & 0xFFFFFFFF) // 高32位
+	}
+	if err := binary.Write(buf, binary.BigEndian, sign); err != nil {
+		return err
+	}
+	if err := binary.Write(buf, binary.BigEndian, data0); err != nil { // 写低位
+		return err
+	}
+	if err := binary.Write(buf, binary.BigEndian, data1); err != nil { // 写高位
+		return err
+	}
+	return nil
+}
+
 func WriteByte(buf *bytes.Buffer, v byte) error {
 	return buf.WriteByte(v)
 }

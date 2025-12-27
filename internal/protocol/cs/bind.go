@@ -11,18 +11,20 @@ import (
 )
 
 type bindMessage struct {
-	sqType constants.ProtocolType
-	idesc  *protocol.IdescResponse
-	shCnt  uint16
-	args   []any
+	sqType       constants.ProtocolType
+	idesc        *protocol.IdescResponse
+	shCnt        uint16
+	args         []any
+	callbackFunc parser.LoWorkFunc
 }
 
-func NewBindMsg(args []any, idesc *protocol.IdescResponse) *bindMessage {
+func NewBindMsg(args []any, idesc *protocol.IdescResponse, callbackFunc parser.LoWorkFunc) *bindMessage {
 	return &bindMessage{
-		sqType: constants.SQ_BIND,
-		shCnt:  uint16(len(args)),
-		args:   args,
-		idesc:  idesc,
+		sqType:       constants.SQ_BIND,
+		shCnt:        uint16(len(args)),
+		args:         args,
+		idesc:        idesc,
+		callbackFunc: callbackFunc,
 	}
 }
 
@@ -52,7 +54,7 @@ func (b *bindMessage) printvalues(buf *bytes.Buffer) error {
 	}
 
 	for i := 0; i < int(b.shCnt); i++ {
-		err := parser.InputField(buf, b.args[i], b.idesc.Fields[i])
+		err := parser.InputField(buf, b.args[i], b.idesc.Fields[i], b.callbackFunc)
 		if err != nil {
 			return util.Wrap("bind_print_values", util.KindInternal, fmt.Sprintf("failed to encode parameter %d", i), err)
 		}

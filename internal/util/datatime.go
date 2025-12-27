@@ -173,11 +173,28 @@ func (g GDateTime) SplitDatetimeField(highSub, lowSub int, raw string, isInterva
 	return output
 }
 
-type GDate struct {
+type gDate struct {
+	baseDate time.Time // GBase 8s 日期基准日: 1899-12-31
 }
 
-func (g GDate) ParseDate(b []byte) time.Time {
+func NewGDate() *gDate {
+	return &gDate{
+		// 1 1900-01-01 00:00:00
+		// 0 1899-12-31 00:00:00
+		// -1 1899-12-30 00:00:00
+		baseDate: time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC),
+	}
+}
+
+func (g *gDate) ParseDate(b []byte) time.Time {
+	if len(b) < 4 {
+		return time.Time{}
+	}
 	n := int32(b[0])<<24 | int32(b[1])<<16 | int32(b[2])<<8 | int32(b[3])
-	base := time.Date(1900, 1, 1, 0, 0, 0, 0, time.Local) // DATE 基准日 = 1900-01-01
-	return base.AddDate(0, 0, int(n-1))
+	return g.baseDate.AddDate(0, 0, int(n))
+}
+
+func (g *gDate) DateToDays(t time.Time) int32 {
+	baseDate := g.baseDate.In(t.Location())
+	return int32(t.Sub(baseDate).Hours() / 24)
 }

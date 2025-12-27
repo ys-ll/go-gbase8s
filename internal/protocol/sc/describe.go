@@ -119,40 +119,14 @@ func getTypeExtInfo(conn util.Transport) (protocol.DescExtInfo, error) {
 	}
 	extID := binary.BigEndian.Uint32(extIDBuf)
 
-	ownerNameLenBuf, err := conn.ReadN(2) // Owner Name Length & Owner Name
+	ownerName, err := util.ReadLenPrefixedStringBy2(conn)
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerNameLen", err)
-	}
-	ownerNameLen := binary.BigEndian.Uint16(ownerNameLenBuf)
-	var ownerName string
-	if ownerNameLen > 0 {
-		orilen := ownerNameLen
-		if ownerNameLen%2 != 0 {
-			ownerNameLen++
-		}
-		ownerNameBuf, err := conn.ReadN(int(ownerNameLen))
-		if err != nil {
-			return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
-		}
-		ownerName = string(ownerNameBuf[0:orilen])
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
 	}
 
-	extTypeNameLenBuf, err := conn.ReadN(2) // Extended Type Name Length & Extended Type Name
+	extTypeName, err := util.ReadLenPrefixedStringBy2(conn)
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeNameLen", err)
-	}
-	extTypeNameLen := binary.BigEndian.Uint16(extTypeNameLenBuf)
-	var extTypeName string
-	if extTypeNameLen > 0 {
-		orilen := extTypeNameLen
-		if extTypeNameLen%2 != 0 {
-			extTypeNameLen++
-		}
-		extTypeNameBuf, err := conn.ReadN(int(extTypeNameLen))
-		if err != nil {
-			return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeName", err)
-		}
-		extTypeName = string(extTypeNameBuf[0:orilen])
+		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeName", err)
 	}
 
 	passByRefFlagBuf, err := conn.ReadN(2) // Pass By Reference Flag

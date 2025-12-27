@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
+	"github.com/maktub/go-gbase8s/internal/util"
 )
 
 type ProtocolsResponse struct {
@@ -16,6 +17,64 @@ func (p *ProtocolsResponse) PacketAttributes() (string, []PacketAttribute) {
 	return p.SqType.String(), []PacketAttribute{
 		{Key: "Len", Value: p.Len},
 		{Key: "Data", Value: p.Data},
+	}
+}
+
+type GetroutineResponse struct {
+	SqType  constants.ProtocolType
+	Handler uint32
+}
+
+func (g *GetroutineResponse) PacketAttributes() (string, []PacketAttribute) {
+	return g.SqType.String(), []PacketAttribute{
+		{Key: "Handler", Value: g.Handler},
+	}
+}
+
+type PrintValue struct {
+	SqType      int
+	OwnerName   string
+	ExtTypeName string
+	Indicator   uint16
+	Precision   uint16
+	RowID       uint32
+	Value       interface{}
+}
+
+type FproutineResponse struct {
+	SqType  constants.ProtocolType
+	Valuser []PrintValue
+}
+
+func (f *FproutineResponse) PacketAttributes() (string, []PacketAttribute) {
+	var fieldAttrs []PacketAttribute
+	for i, field := range f.Valuser {
+		tmpData := []PacketAttribute{
+			{Key: "SqType", Value: constants.TypeNameNullStr(uint16(field.SqType))},
+			{Key: "Indicator", Value: field.Indicator},
+			{Key: "Precision", Value: field.Precision},
+			{Key: "Data", Value: util.TruncateAny(field.Value, 8)},
+		}
+		fieldAttrs = append(fieldAttrs, PacketAttribute{
+			Key:   fmt.Sprintf("%d) Field", i),
+			Value: tmpData,
+		})
+	}
+	return f.SqType.String(), []PacketAttribute{
+		{Key: "Fields", Value: fieldAttrs},
+	}
+}
+
+type LodataResponse struct {
+	SqType    constants.ProtocolType
+	OpType    uint16
+	TotalSize int32
+}
+
+func (l *LodataResponse) PacketAttributes() (string, []PacketAttribute) {
+	return l.SqType.String(), []PacketAttribute{
+		{Key: "OpType", Value: l.OpType},
+		{Key: "TotalSize", Value: l.TotalSize},
 	}
 }
 

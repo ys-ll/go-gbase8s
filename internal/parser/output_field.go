@@ -159,7 +159,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		if binary.BigEndian.Uint32(rawData[offset:offset+dateLen]) == constants.INTEGER_NULL {
 			val = nil
 		} else {
-			val = (util.GDate{}).ParseDate(rawData[offset : offset+dateLen])
+			val = (util.NewGDate()).ParseDate(rawData[offset : offset+dateLen])
 			if !parseTime {
 				val = val.(time.Time).Format(constants.LayoutDate)
 			}
