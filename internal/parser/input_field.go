@@ -320,7 +320,7 @@ func bindDate(buf *bytes.Buffer, uv UValue) error {
 // time.Time
 func bindDateTime(buf *bytes.Buffer, uv UValue) error {
 	t := uv.toDate()
-	util.WriteUShort(buf, 0x130f)
+	util.WriteUShort(buf, 0x130f) // 0x130f 精度8+6+5=21 小数5（10+5?）
 	dtBytes, dtLen := encodeDateTime(t)
 	util.WriteShort(buf, dtLen)
 	util.WriteBytes(buf, dtBytes)
@@ -331,7 +331,7 @@ func encodeDateTime(dt time.Time) ([]byte, int16) {
 	ts := dt.Format(constants.LayoutDt5)
 	digits := strings.ReplaceAll(ts, ".", "")
 	buf := make([]byte, 0, 1+(len(digits)+1)/2)
-	buf = append(buf, byte(0xC7)) // 因为整数部分的指数是固定的
+	buf = append(buf, byte(0xC7)) // 整数(14)和小数(5)是固定  199 => 1100 0111 低 7 位 = 0x47 = 71 指数 = 71 - 64 = 7
 	for i := 0; i < len(digits); i += 2 {
 		if i+1 < len(digits) { // 情况 A: 剩余至少两位 (例如 "20") // Atoi("20") = 20 -> hex: 0x14
 			hi := digits[i] - '0'

@@ -2,7 +2,6 @@ package constants
 
 import (
 	"fmt"
-	"unsafe"
 )
 
 const (
@@ -69,12 +68,12 @@ const (
 	SQLVCHAR2  = 63
 	SQLNVCHAR2 = 64
 
-	SQLJSON = 43  // json -> SQLLVARCHAR
-	SQLBSON = 43  // bson -> SQLLVARCHAR
-	SQLCLOB = 191 // 虚拟id
-	SQLBLOB = 192
+	SQLJSON = 43 // json -> SQLLVARCHAR
+	SQLBSON = 43 // bson -> SQLLVARCHAR
+	SQLCLOB = 98 // 虚拟id
+	SQLBLOB = 99 //不要超过100
 
-	SQLMAXTYPES   = 63
+	SQLMAXTYPES   = 100
 	SQLLABEL      = SQLINT
 	SQLTYPE       = 0xFF   // 类型掩码
 	SQLNONULL     = 0x0100 // 禁止空值
@@ -95,8 +94,8 @@ const (
 	SIZCHAR      = 1
 	SIZSMINT     = 2
 	SIZINT       = 4
-	SIZFLOAT     = unsafe.Sizeof(float64(0))
-	SIZSMFLOAT   = unsafe.Sizeof(float32(0))
+	SIZFLOAT     = 8
+	SIZSMFLOAT   = 4
 	SIZDECIMAL   = 17 // decimal(32)
 	SIZSERIAL    = 4
 	SIZDATE      = 4
@@ -111,7 +110,7 @@ const (
 	SIZBIGINT    = 8
 	SIZBIGSERIAL = 8
 
-	SIZCOLL     = unsafe.Sizeof(struct{}{})
+	SIZCOLL     = 0 //unsafe.Sizeof(struct{}{})
 	SIZESET     = SIZCOLL
 	SIZMULTISET = SIZCOLL
 	SIZLIST     = SIZCOLL
@@ -119,7 +118,7 @@ const (
 	SIZORA_NT   = SIZCOLL
 	SIZORA_AA   = SIZCOLL
 	SIZORA_VA   = SIZCOLL
-	SIZQREF     = unsafe.Sizeof(struct{}{})
+	SIZQREF     = 18
 
 	SIZTEXT = 64
 )
@@ -138,18 +137,16 @@ func ISSQLTYPE(t int) bool {
 }
 
 func IsSimpleType(t int) bool {
-	t = MASKNONULL(t)
-	if t == SQLVCHAR2 || t == SQLNVCHAR2 || t == SQLUNKNOWN {
-		return true
-	}
-	base := t & SQLTYPE
+	base := MASKNONULL(t)
 	simple := base <= SQLSERIAL8 ||
 		base == SQLREFSER8 ||
 		base == SQLBIGINT ||
-		base == SQLBIGSERIAL
+		base == SQLBIGSERIAL ||
+		base == SQLVCHAR2 ||
+		base == SQLNVCHAR2 ||
+		base == SQLUNKNOWN
 
 	distinct := (t & SQLDISTINCT) != 0
-
 	return simple && !distinct
 }
 

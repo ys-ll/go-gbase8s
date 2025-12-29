@@ -21,10 +21,18 @@ func (d *insertDoneResponse) DecodeMsg(conn util.Transport) (*protocol.InsertDon
 	if err != nil {
 		return nil, util.Wrap("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
+
+	sign := binary.BigEndian.Uint16(buf[0:2])
+	low := binary.BigEndian.Uint32(buf[2:6])
+	high := binary.BigEndian.Uint32(buf[6:10])
+	int8val := int64((uint64(high) << 32) | uint64(low))
+	if sign != 1 {
+		int8val = -int64(int8val)
+	}
+
 	resp := &protocol.InsertDoneResponse{
 		SqType:      constants.SQ_INSERTDONE,
-		Sid:         binary.BigEndian.Uint16(buf[0:2]),
-		SerialID:    binary.BigEndian.Uint64(buf[2:10]),
+		SerialID:    int8val, //int8
 		RefSerialID: binary.BigEndian.Uint64(buf[10:18]),
 	}
 	return resp, nil

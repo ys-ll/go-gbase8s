@@ -136,14 +136,12 @@ func (d *DoneResponse) PacketAttributes() (string, []PacketAttribute) {
 
 type InsertDoneResponse struct {
 	SqType      constants.ProtocolType
-	Sid         uint16
-	SerialID    uint64
+	SerialID    int64 //int8
 	RefSerialID uint64
 }
 
 func (i *InsertDoneResponse) PacketAttributes() (string, []PacketAttribute) {
 	return i.SqType.String(), []PacketAttribute{
-		{Key: "Sid", Value: i.Sid},
 		{Key: "SerialID", Value: i.SerialID},
 		{Key: "RefSerialID", Value: i.RefSerialID},
 	}

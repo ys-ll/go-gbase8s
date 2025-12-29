@@ -35,6 +35,9 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		switch r := response.(type) {
 		case *protocol.InsertDoneResponse:
 			refSerialID = int64(r.RefSerialID)
+			if refSerialID == 0 {
+				refSerialID = int64(r.SerialID)
+			}
 		case *protocol.DoneResponse:
 			affectedRow = int64(r.Rows)
 			serialID = int64(r.SerialID)

@@ -30,6 +30,9 @@ func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err 
 		switch r := response.(type) {
 		case *protocol.InsertDoneResponse:
 			refSerialID = int64(r.RefSerialID)
+			if refSerialID == 0 {
+				refSerialID = int64(r.SerialID)
+			}
 		case *protocol.DoneResponse:
 			affectedRow = int64(r.Rows)
 			serialID = int64(r.SerialID)
