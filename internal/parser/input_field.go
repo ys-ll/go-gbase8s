@@ -46,7 +46,9 @@ func InputField(buf *bytes.Buffer, value any, field protocol.IdescField, interFu
 	if sqtype == int(field.SqlType) {
 		sqtype = constants.MASKNONULL(int(field.SqlType))
 	}
-	return bind(buf, uv, sqtype, field.ExtInfo.ExtTypeName, interFunc)
+	extName := field.ExtInfo.ExtTypeName
+	dLength := int(field.Length)
+	return bind(buf, uv, sqtype, dLength, extName, interFunc)
 }
 
 // 将任意 Go 值转换为统一类型
@@ -99,7 +101,7 @@ func normalize(v any) UValue {
 	return UValue{Kind: UString, S: fmt.Sprintf("%v", v)}
 }
 
-func bind(buf *bytes.Buffer, uv UValue, sqtype int, extName string, interFunc LoWorkFunc) error {
+func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, interFunc LoWorkFunc) error {
 	if uv.Kind == UNull {
 		return writeNullValue(buf)
 	}
@@ -117,6 +119,20 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype int, extName string, interFunc Lo
 			sqtype = constants.SQLBYTES
 		default:
 			sqtype = constants.SQLCHAR
+		}
+	}
+	var tt time.Time
+	if sqtype == constants.SQLDATE || sqtype == constants.SQLDTIME {
+		var isDate bool
+		tt, isDate = uv.toDate(dLength)
+		if !isDate {
+			return writeNullValue(buf)
+		}
+	}
+	if sqtype == constants.SQLDECIMAL && uv.Kind == UFloat64 {
+		av := math.Abs(uv.F64)
+		if av != 0 && (av >= 1e32 || av < 1e-31) {
+			sqtype = constants.SQLFLOAT
 		}
 	}
 
@@ -152,9 +168,9 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype int, extName string, interFunc Lo
 	case constants.SQLBOOL:
 		return bindBool(buf, uv)
 	case constants.SQLDATE:
-		return bindDate(buf, uv)
+		return bindDate(buf, tt)
 	case constants.SQLDTIME, constants.SQLINTERVAL:
-		return bindDateTime(buf, uv)
+		return bindDateTime(buf, tt)
 	case constants.SQLCHAR, constants.SQLNCHAR,
 		constants.SQLVCHAR, constants.SQLNVCHAR,
 		constants.SQLVCHAR2, constants.SQLNVCHAR2:
@@ -243,12 +259,9 @@ func bindDecimal(buf *bytes.Buffer, uv UValue) error {
 	dec := util.NewDecimalByStr(s)
 	prec, scale := dec.ToPrec()
 	util.WriteUShort(buf, preMake(uint8(prec), uint8(scale))) // 0x130f
-	byLen := int16(dec.Ndgts + 1)
-	if dec.Ndgts == 0 {
-		byLen = 2 // 标记符号位  + 值为0空
-	}
+	byLen, byData := dec.ToByte()
 	util.WriteShort(buf, byLen)
-	util.WriteBytes(buf, dec.ToByte())
+	util.WriteBytes(buf, byData)
 	if byLen%2 != 0 {
 		util.WriteByte(buf, 0x00)
 	}
@@ -277,16 +290,17 @@ func bindString(buf *bytes.Buffer, uv UValue) error {
 	return nil
 }
 
-func bindTextOrBytes(buf *bytes.Buffer) error {
-	util.WriteUShort(buf, constants.Precision0)
-	tmpblob := tBlob{}
-	util.WriteBytes(buf, tmpblob.Serialize())
-	return nil
-}
 func bindLString(buf *bytes.Buffer, uv UValue) error {
 	s := uv.toString()
 	util.WriteUShort(buf, constants.Precision0)
 	util.WritePad4LenBlkStr(buf, s)
+	return nil
+}
+
+func bindTextOrBytes(buf *bytes.Buffer) error {
+	util.WriteUShort(buf, constants.Precision0)
+	tmpblob := tBlob{}
+	util.WriteBytes(buf, tmpblob.Serialize())
 	return nil
 }
 
@@ -310,16 +324,14 @@ func bindBlobOrClob(buf *bytes.Buffer, uv UValue, callbackFunc LoWorkFunc) error
 	return util.Newf("bind_blob", util.KindInvalidArg, "no blob handler set for BLOB/CLOB type")
 }
 
-func bindDate(buf *bytes.Buffer, uv UValue) error {
-	t := uv.toDate()
+func bindDate(buf *bytes.Buffer, t time.Time) error {
 	util.WriteUShort(buf, preMake(10, 0))
 	util.WriteInt(buf, (util.NewGDate()).DateToDays(t))
 	return nil
 }
 
 // time.Time
-func bindDateTime(buf *bytes.Buffer, uv UValue) error {
-	t := uv.toDate()
+func bindDateTime(buf *bytes.Buffer, t time.Time) error {
 	util.WriteUShort(buf, 0x130f) // 0x130f 精度8+6+5=21 小数5（10+5?）
 	dtBytes, dtLen := encodeDateTime(t)
 	util.WriteShort(buf, dtLen)
@@ -408,35 +420,19 @@ func (uv UValue) toBool() (bool, error) {
 	}
 }
 
-func (uv UValue) toDate() time.Time {
+func (uv UValue) toDate(dLength int) (time.Time, bool) {
 	switch uv.Kind {
 	case UTime:
-		return uv.Time
+		return uv.Time, true
 	case UString:
-		for _, layout := range layouts {
-			if t, err := time.Parse(layout, uv.S); err == nil {
-				return t
-			}
+		t, err := util.NewGDateTime(dLength).FillTemplate(uv.S)
+		if err != nil {
+			return time.Time{}, false
 		}
-		return time.Time{}
+		return t, true
 	case UInt64:
-		return time.Unix(uv.I64, 0)
+		return time.Unix(uv.I64, 0), true
 	default:
-		return time.Time{} // 返回零值
+		return time.Time{}, false // 返回零值
 	}
-}
-
-var layouts = []string{
-	"2006",
-	"2006-01",
-	"2006-01-02",
-	"2006-01-02 15",
-	"2006-01-02 15:04",
-	"2006-01-02 15:04:05",
-	"2006-01-02 15:04:05.0",
-	"2006-01-02 15:04:05.00",
-	"2006-01-02 15:04:05.000",
-	"2006-01-02 15:04:05.0000",
-	"2006-01-02 15:04:05.00000",
-	"2006-01-02 15:04:05.000000",
 }

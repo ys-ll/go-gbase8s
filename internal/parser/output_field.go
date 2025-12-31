@@ -121,8 +121,8 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		offset += decLen
 
 	case constants.SQLDTIME, constants.SQLINTERVAL:
-		_, high, low := util.GetDTimeLength(int(field.Len))
-		dtLen, _, _ := util.GetDecimalLength(int(field.Len))
+		gdt := util.NewGDateTime(int(field.Len))
+		dtLen := gdt.Length
 		deciVal := util.NewDecimal(rawData[offset : offset+dtLen]).ToString()
 		if len(rawData) < offset+dtLen {
 			return offset, nil, nil, util.Newf("parse_dtime", util.KindProtocol, "truncated dtime/interval data for column %s (need %d bytes, got %d)",
@@ -131,20 +131,18 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		if len(deciVal) == 0 {
 			val = nil
 		} else {
-			gdt := util.GDateTime{}
-			layout, dtpos, fracpos := gdt.GetLayout(high, low)
-			dtVal := gdt.DeciConvDtVal(deciVal, dtpos, fracpos)
+			layout, dtstart, dtlen, fraclen := gdt.GetLayout()
+			dtVal := gdt.DeciConvDtVal(deciVal, dtstart, dtlen, fraclen)
 			if sqtype == constants.SQLINTERVAL {
-				val = gdt.SplitDatetimeField(high, low, dtVal, true)
+				val = gdt.SplitDatetimeField(dtVal, true)
 			} else {
 				if parseTime {
 					val, err = time.Parse(layout, dtVal)
 					if err != nil {
-						return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol,
-							"failed to parse datetime value", err)
+						return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol, "failed to parse datetime value", err)
 					}
 				} else {
-					val = gdt.SplitDatetimeField(high, low, dtVal, false)
+					val = gdt.SplitDatetimeField(dtVal, false)
 				}
 			}
 		}
@@ -159,10 +157,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		if binary.BigEndian.Uint32(rawData[offset:offset+dateLen]) == constants.INTEGER_NULL {
 			val = nil
 		} else {
-			val = (util.NewGDate()).ParseDate(rawData[offset : offset+dateLen])
-			if !parseTime {
-				val = val.(time.Time).Format(constants.LayoutDate)
-			}
+			val = (util.NewGDate()).ParseDateToString(rawData[offset : offset+dateLen])
 		}
 		offset += dateLen
 

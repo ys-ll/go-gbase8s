@@ -75,6 +75,39 @@ func TestLDecimal(t *testing.T) {
 			src:  []byte{60, 90, 0, 0, 0, 10}, //
 			want: "-99999.999",
 		},
+		{
+			name: "test7",
+			src:  []byte{0xc1, 01}, //
+			want: "1",
+		},
+		{
+			name: "test0",
+			src:  []byte{0xe6, 0x01, 0x4f, 0x4c, 0x5d, 0x0d, 0x30, 0x3e, 0x1f, 0x39, 00, 00, 00, 00, 00, 00, 00, 00}, // 1.79769e+308
+			want: "1.79769e+308",
+
+			// 17976931348623157000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+			// 179769313486231570000000000000000000000000000000000000000000000000000000000
+			// 1.79769e+308
+		},
+		{
+			name: "test7",
+			src:  []byte{0xc1, 00, 00, 00, 00, 00, 00, 00, 00, 0x0a}, //
+			want: "0.000000000000001",
+		},
+		{
+			name: "test001",
+			src:  []byte{0xc0, 0x01, 00, 00, 00, 00}, //
+			want: "0.01",
+		},
+		{
+			name: "test-001",
+			src:  []byte{0x3f, 0x63, 00, 00, 00, 00}, //
+			want: "-0.01",
+		},
+
+		// c0 01 00 00 00 00
+		//  0xC0 = 1100 0000 （二进制）
+
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,3 +137,76 @@ parser.Decimal{Exp:3, Pos:0, Ndgts:5, Digits:[]uint8{0x9, 0x63, 0x63, 0x63, 0x5a
 
 
 */
+
+func TestNewDecimalByStr(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		s    string
+		want *decimal
+	}{
+		{
+			name: "test7",
+			s:    "1.001", //
+			want: &decimal{
+				Exp:    1,
+				Pos:    1,
+				Ndgts:  3,
+				Digits: []byte{0x1, 0x0, 0x1},
+			},
+		},
+		{
+			name: "test7",
+			s:    "0.01", //
+			want: &decimal{
+				Exp:    0,
+				Pos:    1,
+				Ndgts:  1,
+				Digits: []byte{0x1},
+			},
+		},
+
+		{
+			name: "test7",
+			s:    "-0.01", //
+			want: &decimal{
+				Exp:    0,
+				Pos:    0,
+				Ndgts:  1,
+				Digits: []byte{0x1},
+			},
+		},
+
+		{
+			name: "test8",
+			s:    "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", //
+			want: &decimal{
+				Exp:    0,
+				Pos:    0,
+				Ndgts:  1,
+				Digits: []byte{0x1},
+			},
+		},
+
+		{
+			name: "test9",
+			s:    "0.000000000001", //
+			want: &decimal{
+				Exp:    -5,
+				Pos:    0,
+				Ndgts:  1,
+				Digits: []byte{0x1},
+			},
+		},
+		// c0 01 00 00 00 000.01
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := NewDecimalByStr(tt.s)
+			// TODO: update the condition below to compare got with tt.want.
+			if true {
+				t.Errorf("NewDecimalByStr() = %#v, want %v", got, tt.want)
+			}
+		})
+	}
+}

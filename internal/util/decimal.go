@@ -26,25 +26,23 @@ type decimal struct {
 
 // 解析 binary → Decimal
 func NewDecimal(src []byte) *decimal {
-	var d decimal
 	if len(src) < 2 || (src[0] == 0 && src[1] == 0) {
-		d.Pos = signNull
-		return &d
+		return &decimal{Pos: signNull}
 	}
 
+	var d decimal
 	// 限制最大长度
 	n := min(len(src), maxDigits+2)
-
 	expByte := src[0]
 	digits := src[1:n]
-	if (expByte & decSignBit) != 0 {
+	isPositive := (expByte & decSignBit) != 0
+	if isPositive {
 		d.Pos = signPositive
 	} else { // 负数：补码还原  100 补码反转
-		expByte ^= decExpMask
 		d.Pos = signNegative
+		expByte ^= decExpMask
 		digits = handleNegativeDigits(digits)
 	}
-
 	exp := int(expByte&decExpMask) - decExpBias
 
 	// 去掉前导0并调整指数，去掉尾部0
@@ -60,7 +58,7 @@ func NewDecimal(src []byte) *decimal {
 		tail--
 	}
 
-	// 溢出/下溢检查 clamp exponent
+	// 溢出/下溢检查 服务返回的不会超过这个范围的，本来也存不了这个大的数据
 	if exp < expMin {
 		exp = expMin
 	}
@@ -98,10 +96,7 @@ func NewDecimalByStr(s string) *decimal {
 	}
 	intPart = strings.TrimLeft(intPart, "0")
 	fracPart = strings.TrimRight(fracPart, "0")
-	if intPart == "" {
-		intPart = "0"
-	}
-	if intPart == "0" && fracPart == "" {
+	if intPart == "" && fracPart == "" {
 		return &decimal{Pos: signPositive}
 	}
 
@@ -115,11 +110,11 @@ func NewDecimalByStr(s string) *decimal {
 		all = "0" + all
 	}
 	ndgts := len(all) / 2
+	exp := ndgts - fracLen/2
 	digits := make([]byte, ndgts)
 	for i := 0; i < ndgts; i++ {
 		digits[i] = (all[i*2]-'0')*10 + (all[i*2+1] - '0')
 	}
-	exp := ndgts - fracLen/2
 
 	return &decimal{
 		Pos:    sign,
@@ -182,15 +177,16 @@ func (d *decimal) ToString() string {
 	return result
 }
 
-func (d *decimal) ToByte() []byte {
+func (d *decimal) ToByte() (int16, []byte) {
 	if d == nil || d.Pos == signNull {
-		return []byte{0x00, 0x00}
+		return 2, []byte{0x00, 0x00}
 	}
 
 	if d.Ndgts == 0 {
-		return []byte{byte(decExpBias | decSignBit), 0x00}
+		return 2, []byte{byte(decExpBias | decSignBit), 0x00}
 	}
 
+	// 这个其实有问题  外层入口拦截过大过小情况
 	nd := d.Ndgts
 	if nd > maxDigits {
 		nd = maxDigits
@@ -217,7 +213,7 @@ func (d *decimal) ToByte() []byte {
 	out[0] = expByte
 	copy(out[1:], digits)
 
-	return out
+	return int16(1 + nd), out
 }
 
 func (d *decimal) ToPrec() (prec, scale int) {

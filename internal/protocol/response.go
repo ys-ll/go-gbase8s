@@ -122,7 +122,7 @@ type DoneResponse struct {
 	WarningCode uint16
 	Rows        uint32
 	RowID       uint32
-	SerialID    uint32
+	SerialID    int32
 }
 
 func (d *DoneResponse) PacketAttributes() (string, []PacketAttribute) {

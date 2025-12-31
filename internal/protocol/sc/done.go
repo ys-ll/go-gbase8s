@@ -26,7 +26,7 @@ func (d *doneResponse) DecodeMsg(conn util.Transport) (*protocol.DoneResponse, e
 		WarningCode: binary.BigEndian.Uint16(buf[0:2]),
 		Rows:        binary.BigEndian.Uint32(buf[2:6]),
 		RowID:       binary.BigEndian.Uint32(buf[6:10]),
-		SerialID:    binary.BigEndian.Uint32(buf[10:14]),
+		SerialID:    int32(binary.BigEndian.Uint32(buf[10:14])),
 	}
 	return resp, nil
 }
