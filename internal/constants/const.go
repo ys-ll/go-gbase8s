@@ -175,6 +175,19 @@ func UdtConv(t int, extId uint32) (sqtype int) {
 			sqtype = SQLJSON
 		case 26:
 			sqtype = SQLBSON
+		case 29:
+			sqtype = SQLLVARCHAR
+		default:
+			sqtype = SQLUDTFIXED
+		}
+	} else if t == SQLSENDRECV {
+		switch extId {
+		case 10:
+			sqtype = SQLBLOB
+		case 11:
+			sqtype = SQLCLOB
+		case 29:
+			sqtype = SQLLVARCHAR
 		default:
 			sqtype = SQLUDTFIXED
 		}

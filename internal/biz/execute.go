@@ -1,4 +1,3 @@
-// execute.go
 package biz
 
 import (
@@ -14,9 +13,8 @@ type Execute struct {
 
 // insertdone + xactstat + done + cost + eof
 func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
-	cbackFunc := func(str string) (string, error) {
-		return (&largeData{Conn: e.Conn}).handleBlob(str)
-
+	cbackFunc := func(str string) ([]byte, error) {
+		return (&LargeData{Conn: e.Conn}).HandleWriteData(str)
 	}
 
 	resp, err := NewPipeline(e.Conn).Execute(

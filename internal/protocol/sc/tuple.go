@@ -1,4 +1,3 @@
-// tuple.go
 package sc
 
 import (

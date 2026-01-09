@@ -1,4 +1,3 @@
-// idescribe.go
 package sc
 
 import (

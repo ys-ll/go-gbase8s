@@ -33,7 +33,7 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 		if sqtype == int(field.SqlType) {
 			sqtype = constants.MASKNONULL(int(field.SqlType))
 		}
-		if sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT {
+		if (sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT) && b.args[i] != nil {
 			b.bbindCnt++
 			blobdata = append(blobdata, util.ToString(b.args[i]))
 			b.blobIdx = append(b.blobIdx, i)

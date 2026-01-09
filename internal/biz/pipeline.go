@@ -122,7 +122,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 			}
 			resp = &protocol.TupleList{Tuples: tuples}
 		case constants.SQ_BLOB:
-			var data []byte
+			data := make([]byte, 0)
 			for {
 				blob, err := sc.NewBlobResp().DecodeMsg(p.conn)
 				if err != nil {

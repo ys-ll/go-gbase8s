@@ -98,11 +98,14 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	var blobHeader []byte
 	offset := 0
 	parseTime := r.conn.cfg.ParseTime
+	cbackFunc := func(b []byte) ([]byte, error) {
+		return (&biz.LargeData{Conn: r.conn}).HandleReadData(b)
+	}
 	for i, field := range fields {
 		if offset >= len(rawData) {
 			return fmt.Errorf("unexpected end of tuple data at column %d (offset:%d,len:%d)", i, offset, len(rawData))
 		}
-		offset, val, blobHeader, err = parser.ParseField(rawData, field, offset, parseTime)
+		offset, val, blobHeader, err = parser.ParseField(rawData, field, offset, cbackFunc, parseTime)
 		if err != nil {
 			return r.conn.markBadConn(err)
 		}

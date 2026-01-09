@@ -1,4 +1,3 @@
-// ping.go
 package biz
 
 import (

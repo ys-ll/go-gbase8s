@@ -3,7 +3,6 @@ package bidir
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
 
 	"github.com/maktub/go-gbase8s/internal/constants"
 	"github.com/maktub/go-gbase8s/internal/protocol"
@@ -35,6 +34,17 @@ func NewLodata(optype, lofd int16, data []byte) *lodata {
 	}
 }
 
+func NewLodataByCn(optype, lofd int16, totalSize int32) *lodata {
+	return &lodata{
+		sqType:    constants.SQ_LODATA,
+		opType:    optype,
+		lofd:      lofd,
+		totalSize: totalSize,
+		chunkSize: R_W_BUFSIZ,
+		offset:    0,
+	}
+}
+
 func (l *lodata) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
 	if err := util.WriteUShort(&buf, uint16(l.sqType)); err != nil {
@@ -52,36 +62,40 @@ func (l *lodata) EncodeMsg() ([]byte, error) {
 	if err := util.WriteShort(&buf, l.chunkSize); err != nil {
 		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
 	}
-
-	if l.opType == constants.LO_WRITEWITHSEEK {
-		if err := util.WriteInt64AsGbInt8(&buf, l.offset); err != nil {
-			return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
-		}
-		if err := util.WriteShort(&buf, l.whence); err != nil {
-			return nil, util.Wrap("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
-		}
+	if err := util.WriteInt64AsGbInt8(&buf, l.offset); err != nil {
+		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+	}
+	if err := util.WriteShort(&buf, l.whence); err != nil {
+		return nil, util.Wrap("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
 	}
 
-	// 分批发送数据
-	data := l.data
-	for len(data) > 0 {
-		batchSize := len(data)
-		if batchSize > R_W_BUFSIZ {
-			batchSize = R_W_BUFSIZ
+	switch l.opType {
+	case constants.LO_READWITHSEEK:
+		return buf.Bytes(), nil
+	case constants.LO_WRITEWITHSEEK:
+		if l.totalSize > 0 { // 分批发送数据
+			data := l.data
+			for len(data) > 0 {
+				batchSize := len(data)
+				if batchSize > R_W_BUFSIZ {
+					batchSize = R_W_BUFSIZ
+				}
+				currentBatch := data[:batchSize]
+				if err := util.WriteShort(&buf, int16(len(currentBatch))); err != nil {
+					return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch size", err)
+				}
+				if _, err := util.WriteBytes(&buf, currentBatch); err != nil {
+					return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch data", err)
+				}
+				if len(data) <= batchSize && len(currentBatch)%2 != 0 {
+					buf.WriteByte(0x00) // 补齐一个空格字符
+				}
+				data = data[batchSize:]
+			}
+		} else {
+			util.WriteUShort(&buf, 0x00)
 		}
-		currentBatch := data[:batchSize]
-		if err := util.WriteShort(&buf, int16(len(currentBatch))); err != nil {
-			return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch size", err)
-		}
-		if _, err := util.WriteBytes(&buf, currentBatch); err != nil {
-			return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch data", err)
-		}
-		if len(data) <= batchSize && len(currentBatch)%2 != 0 {
-			buf.WriteByte(0x00) // 补齐一个空格字符
-		}
-		data = data[batchSize:]
 	}
-
 	return buf.Bytes(), nil
 }
 func (l *lodata) PacketAttributes() (string, []protocol.PacketAttribute) {
@@ -95,12 +109,6 @@ func (l *lodata) PacketAttributes() (string, []protocol.PacketAttribute) {
 	}
 }
 
-// S->C (10)				Time: 2025-12-23 03:40:05.55055
-// 	SQ_LODATA
-// 		 Optype : 3
-// 		 Total Size: 1000
-// 	SQ_EOT
-
 type lodataResponse struct {
 }
 
@@ -109,28 +117,50 @@ func NewLodataResp() *lodataResponse {
 }
 
 func (l *lodataResponse) DecodeMsg(conn util.Transport) (*protocol.LodataResponse, error) {
+	resp := &protocol.LodataResponse{
+		SqType: constants.SQ_LODATA,
+	}
 	opTypeByte, err := conn.ReadN(2)
 	if err != nil {
 		return nil, util.Wrap("decode_getroutine_response", util.KindIO, "failed to read handle", err)
 	}
 	opType := binary.BigEndian.Uint16(opTypeByte)
-
+	resp.OpType = opType
 	var totalSize int32 = 0
 	if opType == constants.LO_WRITE || opType == constants.LO_WRITEWITHSEEK {
-		opTypeByte, _ := conn.ReadN(4)
-		totalSize = int32(binary.BigEndian.Uint32(opTypeByte))
-
-		fmt.Println(uint32(totalSize), totalSize)
-
+		tsByte, _ := conn.ReadN(4)
+		totalSize = int32(binary.BigEndian.Uint32(tsByte))
 		if totalSize < 0 {
 			conn.ReadN(4) // amout write
 		}
+		resp.TotalSize = totalSize
+	} else if opType == constants.LO_READ || opType == constants.LO_READWITHSEEK {
+		tsByte, _ := conn.ReadN(4)
+		totalSize = int32(binary.BigEndian.Uint32(tsByte))
+		fdTypeByte, _ := conn.ReadN(4)
+		partSize := int32(binary.BigEndian.Uint32(fdTypeByte))
+		resp.TotalSize = totalSize
+		resp.PartSize = partSize
+
+		var dta []byte
+		for {
+			if partSize%2 != 0 {
+				partSize++
+			}
+			tdta, err := conn.ReadN(int(partSize))
+			dta = append(dta, tdta...)
+
+			totalSize = totalSize - partSize
+			if totalSize > 0 {
+				fdTypeByte, _ := conn.ReadN(4)
+				partSize = int32(binary.BigEndian.Uint32(fdTypeByte))
+			} else {
+				break
+			}
+			_ = err
+		}
+		resp.Data = dta[:resp.TotalSize]
 	}
 
-	resp := &protocol.LodataResponse{
-		SqType:    constants.SQ_GETROUTINE,
-		OpType:    opType,
-		TotalSize: totalSize,
-	}
 	return resp, nil
 }

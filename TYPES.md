@@ -1,6 +1,6 @@
 ## Append Support
 
-
+parma
 
 
 
@@ -10,6 +10,8 @@
 3. 参数的key不区分大小写，建议用小驼峰方便阅读
 
 
+- interval 类型未实现，暂时不支持
+- clob2 按照这个直接实现的 SQLLVARCHAR，  我看协议结构差不多， 只是 lvarchar 有最大长度限制， 而 clob2 没有长度限制而已
 
 
 
@@ -127,3 +129,51 @@ code=-1204,   可能是日期格式不对 ，比如加上这个环境变量 &DBD
 
 
 bool类型的默认值  好像只支持 0， 1   比较奇葩，取出来的默认值是  1 ===> : "1 ::boolean"
+
+
+
+
+
+
+---------
+
+
+
+1. 布尔默认值
+❌ default(true) → ✅ default('t') default('F') 或 default(1)
+
+2. 布尔值取反操作
+CASE WHEN col = 't' THEN 'f' ELSE 't' END
+不支持 ❌ SetExpr("show", not+" `show`")
+
+3. 字符串字段类型变更限制
+不能直接：ALTER COLUMN xxx VARCHAR → ❌ TEXT
+可行路径：→ 改用 CLOB / CLOB2 
+
+4. 更新/删除：必须用 WHERE 精确限定（如主键条件），无法用 LIMIT 控制行数。❌ UPDATE ... LIMIT 1;
+UPDATE table SET col = ? WHERE id = ?; -- 唯一条件
+
+5. 更新/删除：必须用 WHERE 精确限定（如主键条件），无法用 LIMIT 控制行数。❌ DELETE ... LIMIT 1;
+
+6. 不支持 ❌ UPDATE ... FROM 联表更新
+考虑子查询或者merge into等
+
+7. 保留关键字：如：USER （类似 CURRENT_USER）
+最佳实践：建表时避免使用保留字（如用 username 代替 user）
+
+8. ❌ 不支持对 TEXT/ 字段使用 WHERE 条件查询
+例如：WHERE content = ?（若 content 是 TEXT/）会失败
+
+
+-------
+剩余两个棘手问题  已给  
+TestCustomType1
+```
+  Received unexpected error:   op: bind_blob; msg: no blob handler set for BLOB/CLOB type.
+```
+TestNilFromDB
+好像也是和text类型先关  我设置成clob 就不错了  到时候追一下
+
+
+
+- 在GBase 8s 中： 如果主键或者联合主键有字符串，  则这个字段不能传"", 但是可以用用char去支持“”， 但是有坑，所以不支持了

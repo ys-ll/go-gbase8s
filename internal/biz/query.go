@@ -1,4 +1,3 @@
-// query.go
 package biz
 
 import (
@@ -14,10 +13,13 @@ type Query struct {
 
 // describe + eof
 func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any) (desc *protocol.DescResponse, err error) {
+	cbackFunc := func(str string) ([]byte, error) {
+		return (&LargeData{Conn: q.Conn}).HandleWriteData(str)
+	}
 	resp, err := NewPipeline(q.Conn).Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
-		cs.NewBindMsg(args, idesc, nil),
+		cs.NewBindMsg(args, idesc, cbackFunc),
 		cs.NewOpenMsg(),
 		bidir.NewEof(),
 	)

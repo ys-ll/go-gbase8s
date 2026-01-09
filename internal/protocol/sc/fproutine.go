@@ -60,7 +60,7 @@ func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineR
 			valByte, _ := conn.ReadN(8)
 			pv.Value = int(binary.BigEndian.Uint64(valByte))
 		case constants.SQLBOOL, constants.SQLLVARCHAR, constants.SQLSENDRECV, constants.SQLUDTVAR, constants.SQLUDTFIXED:
-			pv.Value, err = util.ReadLenPrefixedStringBy4(conn)
+			pv.Value, err = util.ReadLenPrefixedByteBy4(conn)
 		default:
 			err = util.Newf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", otype)
 		}

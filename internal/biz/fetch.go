@@ -1,4 +1,3 @@
-// fetch.go
 package biz
 
 import (

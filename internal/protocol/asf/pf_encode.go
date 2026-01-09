@@ -1,4 +1,3 @@
-// pf_encode.go
 package asf
 
 import (

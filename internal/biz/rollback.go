@@ -1,4 +1,3 @@
-// rollback.go
 package biz
 
 import (

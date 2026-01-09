@@ -1,4 +1,3 @@
-// exit.go
 package biz
 
 import (

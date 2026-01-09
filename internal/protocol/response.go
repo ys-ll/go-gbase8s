@@ -69,6 +69,8 @@ type LodataResponse struct {
 	SqType    constants.ProtocolType
 	OpType    uint16
 	TotalSize int32
+	PartSize  int32
+	Data      []byte
 }
 
 func (l *LodataResponse) PacketAttributes() (string, []PacketAttribute) {

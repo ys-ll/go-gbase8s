@@ -1,4 +1,3 @@
-// stmtinput.go
 package biz
 
 import (

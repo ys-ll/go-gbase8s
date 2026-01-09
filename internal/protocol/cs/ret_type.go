@@ -1,4 +1,3 @@
-// ret_type.go
 package cs
 
 import (
@@ -40,8 +39,13 @@ func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 		return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write data length", err)
 	}
 
-	for _, v := range r.data {
-		if err := util.WriteUShort(&buf, uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID))); err != nil {
+	for i, v := range r.data {
+		sqtype := uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID))
+		if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
+			sqtype = constants.SQLSENDRECV
+			r.data[i].Type = sqtype
+		}
+		if err := util.WriteUShort(&buf, sqtype); err != nil {
 			return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write field type", err)
 		}
 

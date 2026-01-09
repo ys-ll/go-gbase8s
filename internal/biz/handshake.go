@@ -1,4 +1,3 @@
-// handshake.go
 package biz
 
 import (

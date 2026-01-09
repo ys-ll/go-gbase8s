@@ -12,7 +12,7 @@ import (
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseTime bool) (newOffset int,
+func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interFunc LoRWorkFunc, parseTime bool) (newOffset int,
 	val driver.Value, blobHeader []byte, err error) {
 	var sqtype int
 	sqtype = constants.UdtConv(int(field.Type), field.ExtInfo.ExtID)
@@ -120,7 +120,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		}
 		offset += decLen
 
-	case constants.SQLDTIME, constants.SQLINTERVAL:
+	case constants.SQLDTIME: // constants.SQLINTERVAL 不支持
 		gdt := util.NewGDateTime(int(field.Len))
 		dtLen := gdt.Length
 		deciVal := util.NewDecimal(rawData[offset : offset+dtLen]).ToString()
@@ -133,17 +133,13 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		} else {
 			layout, dtstart, dtlen, fraclen := gdt.GetLayout()
 			dtVal := gdt.DeciConvDtVal(deciVal, dtstart, dtlen, fraclen)
-			if sqtype == constants.SQLINTERVAL {
-				val = gdt.SplitDatetimeField(dtVal, true)
-			} else {
-				if parseTime {
-					val, err = time.Parse(layout, dtVal)
-					if err != nil {
-						return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol, "failed to parse datetime value", err)
-					}
-				} else {
-					val = gdt.SplitDatetimeField(dtVal, false)
+			if parseTime {
+				val, err = time.Parse(layout, dtVal)
+				if err != nil {
+					return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol, "failed to parse datetime value", err)
 				}
+			} else {
+				val = gdt.SplitDatetimeField(dtVal, false)
 			}
 		}
 		offset += dtLen
@@ -212,11 +208,6 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 			offset += LVARCHAR_NULL_LEN
 		} else { // 有值，继续读取长度
 			offset += LVARCHAR_NULL_FLAG_LEN
-			if len(rawData) < offset+LVARCHAR_LEN_FIELD {
-				return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol,
-					"truncated lvarchar length field for column %s (need %d bytes, got %d)",
-					field.Name, LVARCHAR_LEN_FIELD, len(rawData)-offset)
-			}
 			length := int(binary.BigEndian.Uint32(rawData[offset : offset+LVARCHAR_LEN_FIELD]))
 			offset += LVARCHAR_LEN_FIELD
 			if len(rawData) < offset+length {
@@ -238,18 +229,18 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 			val = nil
 		} else {
 			originVal := string(rawData[offset : offset+length])
-			val = strings.TrimRight(originVal, " ")
+			val = strings.TrimRight(originVal, " \x00") // 处理结尾的 空格 或 ascii0 两种情况
 		}
 		offset += length
 
-	case constants.SQLTEXT, constants.SQLBYTES: //blob
+	case constants.SQLTEXT, constants.SQLBYTES: //byte text(blob)
 		if len(rawData) < offset+constants.SIZTEXT {
-			return offset, nil, nil, util.Newf("parse_char", util.KindProtocol, "truncated char data for column %s (need %d bytes, got %d)",
+			return offset, nil, nil, util.Newf("parse_text", util.KindProtocol, "truncated char data for column %s (need %d bytes, got %d)",
 				field.Name, constants.SIZTEXT, len(rawData)-offset)
 		}
 		blobStruct, err := readBlob(rawData[offset : offset+constants.SIZTEXT])
 		if err != nil {
-			return offset, nil, nil, util.Wrap("parse_field", util.KindInternal, "error parsing blob data error", err)
+			return offset, nil, nil, util.Wrap("parse_text", util.KindInternal, "error parsing text data error", err)
 		}
 		if blobStruct.IsNull() {
 			val = nil
@@ -258,6 +249,29 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, parseT
 		}
 		offset += constants.SIZTEXT
 
+	case constants.SQLBLOB, constants.SQLCLOB: //blob clob
+		const LO_NULL_LEN = 5
+		const LO_NULL_FLAG_LEN = 1
+		const LO_LEN_FIELD = 4
+		if len(rawData) < offset+LO_NULL_LEN {
+			return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol, "truncated lvarchar length for column %s (need %d bytes, got %d)",
+				field.Name, LO_NULL_LEN, len(rawData)-offset)
+		}
+		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
+			val = nil
+			offset += LO_NULL_LEN
+		} else { // 有值，继续读取长度
+			offset += LO_NULL_FLAG_LEN
+			length := int(binary.BigEndian.Uint32(rawData[offset : offset+LO_LEN_FIELD]))
+			offset += LO_LEN_FIELD
+			if len(rawData) < offset+length {
+				return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol,
+					"truncated lvarchar data for column %s (need %d bytes, got %d)",
+					field.Name, length, len(rawData)-offset)
+			}
+			val, err = interFunc(rawData[offset : offset+length])
+			offset += length
+		}
 	default:
 		return offset, nil, nil, util.Newf("parse_field", util.KindInternal, "unsupported column type %v for field %s", field.Type, field.Name)
 	}

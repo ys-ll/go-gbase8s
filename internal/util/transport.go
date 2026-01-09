@@ -14,18 +14,18 @@ type Transport interface {
 	Unread(b []byte) error
 }
 
-func ReadLengthPrefixedString(conn Transport, isBig bool) (string, error) {
+func ReadLengthPrefixedByte(conn Transport, isBig bool) ([]byte, error) {
 	var length int
 	if isBig {
 		lenBuf, err := conn.ReadN(4)
 		if err != nil {
-			return "", Wrap("read_length_prefixed_string", KindIO, "failed to read length", err)
+			return nil, Wrap("read_length_prefixed_string", KindIO, "failed to read length", err)
 		}
 		length = int(binary.BigEndian.Uint32(lenBuf))
 	} else {
 		lenBuf, err := conn.ReadN(2)
 		if err != nil {
-			return "", Wrap("read_length_prefixed_string", KindIO, "failed to read length", err)
+			return nil, Wrap("read_length_prefixed_string", KindIO, "failed to read length", err)
 		}
 		length = int(binary.BigEndian.Uint16(lenBuf))
 	}
@@ -38,14 +38,15 @@ func ReadLengthPrefixedString(conn Transport, isBig bool) (string, error) {
 
 	strBuf, err := conn.ReadN(int(alignedLength))
 	if err != nil {
-		return "", Wrap("read_length_prefixed_string", KindIO, "failed to read string content", err)
+		return nil, Wrap("read_length_prefixed_string", KindIO, "failed to read string content", err)
 	}
-	return string(strBuf[0:length]), nil
+	return strBuf[0:length], nil
 }
 
 func ReadLenPrefixedStringBy2(conn Transport) (string, error) {
-	return ReadLengthPrefixedString(conn, false)
+	res, err := ReadLengthPrefixedByte(conn, false)
+	return string(res), err
 }
-func ReadLenPrefixedStringBy4(conn Transport) (string, error) {
-	return ReadLengthPrefixedString(conn, true)
+func ReadLenPrefixedByteBy4(conn Transport) ([]byte, error) {
+	return ReadLengthPrefixedByte(conn, true)
 }

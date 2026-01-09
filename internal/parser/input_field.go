@@ -15,7 +15,8 @@ import (
 	"github.com/maktub/go-gbase8s/internal/util"
 )
 
-type LoWorkFunc func(string) (string, error)
+type LoWorkFunc func(string) ([]byte, error)
+type LoRWorkFunc func([]byte) ([]byte, error)
 
 type UnifiedType int
 
@@ -58,6 +59,10 @@ func normalize(v any) UValue {
 	}
 	// 优先 driver.Valuer
 	if valuer, ok := v.(driver.Valuer); ok {
+		rv := reflect.ValueOf(v)
+		if rv.Kind() == reflect.Ptr && rv.IsNil() {
+			return UValue{Kind: UNull}
+		}
 		driverVal, err := valuer.Value()
 		if err != nil {
 			return UValue{Kind: UNull}
@@ -118,7 +123,7 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, int
 		case UBytes:
 			sqtype = constants.SQLBYTES
 		default:
-			sqtype = constants.SQLCHAR
+			sqtype = constants.SQLVCHAR
 		}
 	}
 	var tt time.Time
@@ -136,7 +141,7 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, int
 		}
 	}
 
-	// 以下逻辑须统一处理  太乱了
+	// 以下逻辑须统一处理
 	if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
 		util.WriteUShort(buf, constants.SQLSENDRECV)
 		util.WritePadLenBlkStr(buf, "gbasedbt")
@@ -169,7 +174,7 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, int
 		return bindBool(buf, uv)
 	case constants.SQLDATE:
 		return bindDate(buf, tt)
-	case constants.SQLDTIME, constants.SQLINTERVAL:
+	case constants.SQLDTIME: // constants.SQLINTERVAL 为实现
 		return bindDateTime(buf, tt)
 	case constants.SQLCHAR, constants.SQLNCHAR,
 		constants.SQLVCHAR, constants.SQLNVCHAR,
@@ -319,7 +324,7 @@ func bindBlobOrClob(buf *bytes.Buffer, uv UValue, callbackFunc LoWorkFunc) error
 		if err != nil {
 			return err
 		}
-		return util.WritePad4LenBlkStr(buf, data)
+		return util.WritePad4LenBlkStr(buf, string(data))
 	}
 	return util.Newf("bind_blob", util.KindInvalidArg, "no blob handler set for BLOB/CLOB type")
 }

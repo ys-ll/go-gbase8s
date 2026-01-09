@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	traceFileName = "debug_gbase8s_trace_%s.log"
+	traceFileName = "gbase8s_trace_%s.log"
 	traceEnabled  bool
 	traceFile     *os.File
 	traceMu       sync.Mutex
@@ -49,7 +49,7 @@ func InitGbaseGoTrace() {
 		return
 	}
 
-	fullPath := filepath.Join(logDir, fmt.Sprintf(traceFileName, time.Now().Format("20060102_150405")))
+	fullPath := filepath.Join(logDir, fmt.Sprintf(traceFileName, time.Now().Format("20060102150405")))
 	f, err := os.Create(fullPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to create trace file %s: %v\n", fullPath, err)
