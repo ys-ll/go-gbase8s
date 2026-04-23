@@ -1,3 +1,7 @@
+// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
+// All Rights Reserved.
+// See LICENSE for full terms.
+
 package gbase8s
 
 import (
@@ -32,14 +36,15 @@ type Connection struct {
 	closed  atomic.Bool
 }
 
-func newConnection(cfg *Config, connector *connector) (*Connection, error) {
+func newConnection(connector *connector) *Connection {
+	cfg := connector.cfg
 	c := &Connection{
 		cfg:       cfg,
 		connector: connector,
 		closech:   make(chan struct{}),
 		debug:     cfg.EnableLog,
 	}
-	return c, nil
+	return c
 }
 
 func (c *Connection) error() error {
@@ -68,7 +73,7 @@ func (c *Connection) markBadConn(err error) error {
 	}
 	var driverErr *util.DriverError // todo 判断有问题  什情况下重试 逻辑没有给出
 	if errors.As(err, &driverErr) && driverErr.Kind != util.KindTimeout {
-		log.Printf("[ERROR] failed to %s; detail error is %+v", util.PublicError(err), err)
+		//log.Printf("[ERROR] failed to %s; detail error is %+v", util.PublicError(err), err) //todo 什么时候显示加开关
 		return util.PublicError(err)
 	}
 	return driver.ErrBadConn
@@ -322,6 +327,9 @@ func (c *Connection) connectWithContext(ctx context.Context) error {
 	}
 
 	c.exec("set environment sqlmode 'oracle'")
+	if c.cfg.LockModeWait > 0 {
+		c.exec(fmt.Sprintf("SET LOCK MODE TO WAIT %d", c.cfg.LockModeWait))
+	}
 
 	success = true
 	return nil

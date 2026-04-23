@@ -1,3 +1,7 @@
+// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
+// All Rights Reserved.
+// See LICENSE for full terms.
+
 package gbase8s
 
 import (
@@ -8,7 +12,7 @@ import (
 	"github.com/maktub/go-gbase8s/internal/protocol"
 )
 
-const driverName = "gbase8s"
+const driverName = "gbase8snew"
 
 type Gbase8sDriver struct{}
 

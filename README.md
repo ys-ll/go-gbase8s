@@ -1,5 +1,21 @@
 # Go-Gbase8s-Driver
 
+## License
+
+Copyright (c) 2025 [南大通用数据技术股份有限公司](https://www.gbase.cn)
+
+本项目采用 **GBase Restricted Source License v1.0** 授权：
+
+| 使用场景 | 是否允许 |
+|---|---|
+| 学生学习 / 个人研究 | ✅ 允许 |
+| GBase 客户生产使用 | ✅ 允许 |
+| 非商业开源项目 | ✅ 允许 |
+| 商业修改后再分发 | ❌ 需书面授权 |
+| 非客户商业部署 | ❌ 需书面授权 |
+
+详见 [LICENSE](./LICENSE)，商业授权请联系：opensource@gbase.cn
+
 
 --
 临时提交
@@ -29,14 +45,3 @@ master暂时废弃掉
 - decimal如果超过精度，会有不精确的情况发生
 - text / byte  不允许在where条件中查询
 
-### todo
-1. 添加类似版权问题
-	```
-	/ Go MySQL Driver - A MySQL-Driver for Go's database/sql package
-	//
-	// Copyright 2016 The Go-MySQL-Driver Authors. All rights reserved.
-	//
-	// This Source Code Form is subject to the terms of the Mozilla Public
-	// License, v. 2.0. If a copy of the MPL was not distributed with this file,
-	// You can obtain one at http://mozilla.org/MPL/2.0/.
-	```

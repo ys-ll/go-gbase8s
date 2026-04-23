@@ -1,3 +1,7 @@
+// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
+// All Rights Reserved.
+// See LICENSE for full terms.
+
 package gbase8s
 
 import (
@@ -20,13 +24,10 @@ func (c *connector) Driver() driver.Driver {
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
-	conn, err := newConnection(c.cfg, c)
-	if err != nil {
-		return nil, err
-	}
+	conn := newConnection(c)
 
 	// Connect to Server
-	err = conn.connectWithContext(ctx)
+	err := conn.connectWithContext(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,7 @@
+// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
+// All Rights Reserved.
+// See LICENSE for full terms.
+
 package gbase8s
 
 import (
@@ -24,7 +28,8 @@ var defaultLogger = Logger(log.New(os.Stderr, "[gbase8s] ", log.Ldate|log.Ltime)
 // 什么都不做 可生产环境使用
 type NullLogger struct{}
 
-func (n *NullLogger) Print(...any) {}
+func (n *NullLogger) Print(...any) {
+}
 
 // 自己设置日志输出 比如json格式 其他信息展示 自主可控
 func SetLogger(logger Logger) error {

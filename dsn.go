@@ -1,3 +1,7 @@
+// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
+// All Rights Reserved.
+// See LICENSE for full terms.
+
 package gbase8s
 
 import (
@@ -6,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,6 +35,7 @@ type Config struct {
 	Sqlmode        string
 	Protocol       string
 	GbasedbtServer string
+	LockModeWait   int
 
 	// boolean fields
 	ParseTime bool
@@ -154,6 +160,15 @@ func parseParams(cfg *Config, params string) (err error) {
 			if !isBool {
 				return fmt.Errorf("invalid glog value: %s (expected true/false/1/0)", value)
 			}
+		case "lockmodewait":
+			lockdecoded, err := url.QueryUnescape(value)
+			if err != nil {
+				return fmt.Errorf("invalid lockmodewait value '%s': expected('3', '5'...) Details: %w", value, err)
+			}
+			cfg.LockModeWait, err = strconv.Atoi(lockdecoded)
+			if err != nil {
+				return fmt.Errorf("invalid lockmodewait value '%s': expected('3', '5'...) Details: %w", value, err)
+			}
 		default: // 环境变量 默认大写
 			val, err := url.QueryUnescape(value)
 			if err != nil {
@@ -168,12 +183,13 @@ func parseParams(cfg *Config, params string) (err error) {
 
 func (cfg *Config) Clone() *Config {
 	cp := *cfg
-	if len(cp.Params) > 0 {
+	if cfg.Params != nil {
 		cp.Params = make(map[string]string, len(cfg.Params))
 		for k, v := range cfg.Params {
 			cp.Params[k] = v
 		}
 	}
+
 	if cfg.Logger == nil {
 		cp.Logger = defaultLogger
 	}
@@ -224,6 +240,9 @@ func (cfg *Config) FormatDSN() string {
 	// 再写 Params（覆盖前面的）
 	for k, v := range cfg.Params {
 		params = append(params, fmt.Sprintf("%s=%s", k, v))
+	}
+	if cfg.LockModeWait > 0 {
+		params = append(params, fmt.Sprintf("lockModeWait=%d", cfg.LockModeWait))
 	}
 	if len(params) > 0 {
 		sb.WriteString("?")
