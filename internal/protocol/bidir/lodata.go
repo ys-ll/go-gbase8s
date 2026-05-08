@@ -8,9 +8,9 @@ import (
 	"bytes"
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 const R_W_BUFSIZ = 32000 // 最大读/写缓冲区大小

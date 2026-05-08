@@ -1,4 +1,5 @@
 vendor/
 .DS_Store
-cmd
 coverage
+gbase8s_trace*
+cmd

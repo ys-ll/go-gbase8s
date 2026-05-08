@@ -40,7 +40,7 @@ func TestStmt_Close_NilConn(t *testing.T) {
 }
 
 func TestStmt_Close_ClosedConn(t *testing.T) {
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(true)
 	s := &stmt{conn: conn}
 	err := s.Close()
@@ -60,7 +60,7 @@ func TestStmt_PrepareBindArgs_NilConn(t *testing.T) {
 }
 
 func TestStmt_PrepareBindArgs_ClosedConn(t *testing.T) {
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(true)
 	s := &stmt{conn: conn}
 	_, err := s.prepareBindArgs(nil)
@@ -70,7 +70,7 @@ func TestStmt_PrepareBindArgs_ClosedConn(t *testing.T) {
 }
 
 func TestStmt_PrepareBindArgs_CountMismatch(t *testing.T) {
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(false)
 	s := &stmt{conn: conn, paramNum: 2}
 	_, err := s.prepareBindArgs([]driver.Value{"only_one"})
@@ -80,7 +80,7 @@ func TestStmt_PrepareBindArgs_CountMismatch(t *testing.T) {
 }
 
 func TestStmt_PrepareBindArgs_EmptyArgs(t *testing.T) {
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(false)
 	s := &stmt{conn: conn, paramNum: 0}
 	params, err := s.prepareBindArgs([]driver.Value{})
@@ -93,7 +93,7 @@ func TestStmt_PrepareBindArgs_EmptyArgs(t *testing.T) {
 }
 
 func TestStmt_PrepareBindArgs_WithArgs(t *testing.T) {
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(false)
 	s := &stmt{conn: conn, paramNum: 2}
 	params, err := s.prepareBindArgs([]driver.Value{"a", 1})

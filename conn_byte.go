@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// WriteMessage sends a message over the Connection.
-func (c *Connection) WriteMessage(msg []byte) error {
+// WriteMessage sends a message over the connection.
+func (c *connection) WriteMessage(msg []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.cfg.WriteTimeout != 0 {
@@ -28,7 +28,7 @@ func (c *Connection) WriteMessage(msg []byte) error {
 	return nil
 }
 
-func (c *Connection) ReadN(n int) ([]byte, error) {
+func (c *connection) ReadN(n int) ([]byte, error) {
 	if n <= 0 {
 		return []byte{}, nil
 	}
@@ -62,7 +62,7 @@ func (c *Connection) ReadN(n int) ([]byte, error) {
 	return out, nil
 }
 
-func (c *Connection) ReadFull(buf []byte) error {
+func (c *connection) ReadFull(buf []byte) error {
 	if len(buf) == 0 {
 		return nil
 	}
@@ -96,7 +96,7 @@ func (c *Connection) ReadFull(buf []byte) error {
 	return nil
 }
 
-func (c *Connection) PeekN(n int) ([]byte, error) {
+func (c *connection) PeekN(n int) ([]byte, error) {
 	if n == 0 {
 		return []byte{}, nil
 	}
@@ -114,7 +114,7 @@ func (c *Connection) PeekN(n int) ([]byte, error) {
 	return data, nil
 }
 
-func (c *Connection) Unread(b []byte) error {
+func (c *connection) Unread(b []byte) error {
 	if len(b) == 0 {
 		return nil
 	}

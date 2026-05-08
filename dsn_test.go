@@ -102,7 +102,7 @@ func TestParseDSN_InvalidParam_ReturnsError(t *testing.T) {
 // ────────────────────────────────────────────────────────────────────────────
 
 func TestParseDSN_UserAndPassword(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://alice:secret@127.0.0.1:9086/mydb")
+	cfg, err := ParseDSN("gbase8s://alice:secret@127.0.0.1:9086/mydb?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestParseDSN_UserAndPassword(t *testing.T) {
 }
 
 func TestParseDSN_NoPassword(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://bob@127.0.0.1:9086/mydb")
+	cfg, err := ParseDSN("gbase8s://bob@127.0.0.1:9086/mydb?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestParseDSN_NoPassword(t *testing.T) {
 }
 
 func TestParseDSN_DBName(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1:9086/testdb")
+	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1:9086/testdb?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestParseDSN_DBName(t *testing.T) {
 
 func TestParseDSN_DefaultPort(t *testing.T) {
 	// No port specified → defaultPort ("9086") should be used.
-	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1/db")
+	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1/db?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestParseDSN_DefaultPort(t *testing.T) {
 }
 
 func TestParseDSN_ExplicitPort(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://u:p@10.0.0.1:9099/db")
+	cfg, err := ParseDSN("gbase8s://u:p@10.0.0.1:9099/db?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestParseDSN_ExplicitPort(t *testing.T) {
 }
 
 func TestParseDSN_NoUserInfo(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://127.0.0.1:9086/db")
+	cfg, err := ParseDSN("gbase8s://127.0.0.1:9086/db?GBASEDBTSERVER=g")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

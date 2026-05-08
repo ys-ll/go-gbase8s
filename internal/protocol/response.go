@@ -7,8 +7,8 @@ package protocol
 import (
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type ProtocolsResponse struct {

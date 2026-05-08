@@ -7,8 +7,8 @@ package parser
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 const (

@@ -74,7 +74,7 @@ func TestConnector_Driver_IsGbase8sDriver(t *testing.T) {
 	c := newConnector(&Config{})
 	d := c.Driver()
 
-	if _, ok := d.(*Gbase8sDriver); !ok {
+	if _, ok := d.(*gbase8sDriver); !ok {
 		t.Errorf("Driver() type = %T, want *Gbase8sDriver", d)
 	}
 }

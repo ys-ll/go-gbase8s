@@ -12,24 +12,20 @@ import (
 	"os"
 	"time"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
 
 type Logger interface {
 	Print(v ...any)
 }
 
-type LoggingConn struct {
-	net.Conn
-}
-
-var defaultLogger = Logger(log.New(os.Stderr, "[gbase8s] ", log.Ldate|log.Ltime))
-
 // 什么都不做 可生产环境使用
 type NullLogger struct{}
 
-func (n *NullLogger) Print(...any) {
+func (n NullLogger) Print(...any) {
 }
+
+var defaultLogger Logger = log.New(os.Stderr, "[gbase8s] ", log.Ldate|log.Ltime)
 
 // 自己设置日志输出 比如json格式 其他信息展示 自主可控
 func SetLogger(logger Logger) error {
@@ -38,6 +34,11 @@ func SetLogger(logger Logger) error {
 	}
 	defaultLogger = logger
 	return nil
+}
+
+// + debug conn not log
+type LoggingConn struct {
+	net.Conn
 }
 
 func (lc *LoggingConn) Write(b []byte) (n int, err error) {

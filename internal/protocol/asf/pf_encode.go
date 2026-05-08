@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"os"
 
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type PF struct {

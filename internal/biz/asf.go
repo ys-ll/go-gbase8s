@@ -5,8 +5,8 @@
 package biz
 
 import (
-	"github.com/maktub/go-gbase8s/internal/protocol/asf"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/asf"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type ASF struct {

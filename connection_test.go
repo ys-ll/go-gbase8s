@@ -10,11 +10,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-func newTestConn() *Connection {
-	return &Connection{
+func newTestConn() *connection {
+	return &connection{
 		cfg:     &Config{},
 		closech: make(chan struct{}),
 	}
@@ -56,7 +56,7 @@ func TestConnection_Cleanup_SetsClosed(t *testing.T) {
 // --- markBadConn() ---
 
 func TestConnection_MarkBadConn_NilReceiver(t *testing.T) {
-	var c *Connection
+	var c *connection
 	err := c.markBadConn(ErrInvalidConn)
 	if err != ErrInvalidConn {
 		t.Errorf("got %v, want original err", err)
@@ -64,7 +64,7 @@ func TestConnection_MarkBadConn_NilReceiver(t *testing.T) {
 }
 
 func TestConnection_MarkBadConn_DriverError_NotTimeout(t *testing.T) {
-	c := &Connection{}
+	c := &connection{}
 
 	// 构造 DriverError（非 timeout）
 	err := &util.DriverError{
@@ -81,7 +81,7 @@ func TestConnection_MarkBadConn_DriverError_NotTimeout(t *testing.T) {
 }
 
 func TestConnection_MarkBadConn_DriverError_Timeout(t *testing.T) {
-	c := &Connection{}
+	c := &connection{}
 
 	err := &util.DriverError{
 		Kind: util.KindTimeout,
@@ -95,7 +95,7 @@ func TestConnection_MarkBadConn_DriverError_Timeout(t *testing.T) {
 }
 
 func TestConnection_MarkBadConn_NormalError(t *testing.T) {
-	c := &Connection{}
+	c := &connection{}
 
 	err := errors.New("normal error")
 

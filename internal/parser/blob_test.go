@@ -8,7 +8,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
 
 // ============================================================

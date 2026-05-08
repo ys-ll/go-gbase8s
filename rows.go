@@ -11,15 +11,15 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/maktub/go-gbase8s/internal/biz"
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/parser"
-	"github.com/maktub/go-gbase8s/internal/protocol"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/biz"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/parser"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type rows struct {
-	conn   *Connection
+	conn   *connection
 	desc   *protocol.DescResponse
 	buffer []*protocol.TupleResponse // 缓存 fetch 到的多行数据
 	sid    uint16

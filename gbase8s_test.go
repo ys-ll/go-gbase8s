@@ -14,7 +14,7 @@ import (
 // init / driver registration
 // ────────────────────────────────────────────────────────────────────────────
 
-// TestDriverRegistered verifies that init() registers "gbase8snew" in
+// TestDriverRegistered verifies that init() registers "gbase8s" in
 // database/sql so callers can use sql.Open(driverName, dsn).
 func TestDriverRegistered(t *testing.T) {
 	registered := false
@@ -59,18 +59,18 @@ func TestDriverRegisteredOnce(t *testing.T) {
 
 // TestOpenConnector_InvalidDSN checks that a malformed DSN surfaces a non-nil
 // error and returns a nil connector — not a panic or silent success.
-func _TestOpenConnector_InvalidDSN(t *testing.T) {
+func TestOpenConnector_InvalidDSN(t *testing.T) {
 	invalidDSNs := []string{
 		"",
 		"://",
 		"notavaliddsn",
 		"@@@",
-		"user:pass",               // no host
-		":::",                     // all colons, no meaningful fields
-		strings.Repeat("x", 2048), // oversized garbage
+		"user:pass",              // no host
+		":::",                    // all colons, no meaningful fields
+		strings.Repeat("x", 128), // oversized garbage
 	}
 
-	d := Gbase8sDriver{}
+	d := gbase8sDriver{}
 	for _, dsn := range invalidDSNs {
 		t.Run(dsn, func(t *testing.T) {
 			connector, err := d.OpenConnector(dsn)
@@ -92,7 +92,7 @@ func TestOpenConnector_ValidDSN_ReturnsConnector(t *testing.T) {
 	// Replace with a DSN that ParseDSN accepts (no live server needed).
 	validDSN := "user:password@tcp(127.0.0.1:9088)/testdb"
 
-	d := Gbase8sDriver{}
+	d := gbase8sDriver{}
 	connector, err := d.OpenConnector(validDSN)
 	if err != nil {
 		t.Skipf("OpenConnector(%q) returned error — DSN format may differ: %v", validDSN, err)
@@ -107,7 +107,7 @@ func TestOpenConnector_ValidDSN_ReturnsConnector(t *testing.T) {
 func TestOpenConnector_ImplementsInterface(t *testing.T) {
 	validDSN := "user:password@tcp(127.0.0.1:9088)/testdb"
 
-	d := Gbase8sDriver{}
+	d := gbase8sDriver{}
 	_, err := d.OpenConnector(validDSN)
 	if err != nil {
 		t.Skipf("skipping interface check, DSN rejected: %v", err)
@@ -127,7 +127,7 @@ func TestOpen_InvalidDSN_PropagatesError(t *testing.T) {
 		"@@@",
 	}
 
-	d := Gbase8sDriver{}
+	d := gbase8sDriver{}
 	for _, dsn := range invalidDSNs {
 		t.Run(dsn, func(t *testing.T) {
 			conn, err := d.Open(dsn)
@@ -148,7 +148,7 @@ func TestOpen_InvalidDSN_PropagatesError(t *testing.T) {
 func TestOpen_ValidDSN_ErrorIsNetworkNotParse(t *testing.T) {
 	validDSN := "user:password@tcp(127.0.0.1:9088)/testdb"
 
-	d := Gbase8sDriver{}
+	d := gbase8sDriver{}
 	// First confirm DSN is accepted; if not, the DSN template needs updating.
 	if _, err := d.OpenConnector(validDSN); err != nil {
 		t.Skipf("DSN not accepted by ParseDSN, skipping: %v", err)

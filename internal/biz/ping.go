@@ -7,7 +7,7 @@ package biz
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 const pingMsg = " SELECT 1 FROM systables WHERE tabid = 1;"

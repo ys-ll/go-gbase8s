@@ -5,8 +5,8 @@
 package cs
 
 import (
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol/base"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
 )
 
 type ndescribeMessage struct {

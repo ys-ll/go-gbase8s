@@ -20,7 +20,7 @@ func newConnector(cfg *Config) *connector {
 }
 
 func (c *connector) Driver() driver.Driver {
-	return &Gbase8sDriver{}
+	return &gbase8sDriver{}
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {

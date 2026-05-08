@@ -16,12 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/maktub/go-gbase8s/internal/biz"
-	"github.com/maktub/go-gbase8s/internal/protocol/asf"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/biz"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/asf"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-type Connection struct {
+type connection struct {
 	cfg       *Config
 	conn      net.Conn
 	connector *connector
@@ -36,9 +36,9 @@ type Connection struct {
 	closed  atomic.Bool
 }
 
-func newConnection(connector *connector) *Connection {
+func newConnection(connector *connector) *connection {
 	cfg := connector.cfg
-	c := &Connection{
+	c := &connection{
 		cfg:       cfg,
 		connector: connector,
 		closech:   make(chan struct{}),
@@ -47,14 +47,14 @@ func newConnection(connector *connector) *Connection {
 	return c
 }
 
-func (c *Connection) error() error {
+func (c *connection) error() error {
 	if c.closed.Load() {
 		return ErrInvalidConn
 	}
 	return nil
 }
 
-func (c *Connection) cleanup() {
+func (c *connection) cleanup() {
 	if c.closed.Swap(true) {
 		return
 	}
@@ -67,7 +67,7 @@ func (c *Connection) cleanup() {
 	}
 }
 
-func (c *Connection) markBadConn(err error) error {
+func (c *connection) markBadConn(err error) error {
 	if c == nil {
 		return err
 	}
@@ -79,8 +79,8 @@ func (c *Connection) markBadConn(err error) error {
 	return driver.ErrBadConn
 }
 
-// Ping verifies the Connection is still alive
-func (c *Connection) Ping(ctx context.Context) error {
+// Ping verifies the connection is still alive
+func (c *connection) Ping(ctx context.Context) error {
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
@@ -89,7 +89,7 @@ func (c *Connection) Ping(ctx context.Context) error {
 	return (&biz.Ping{Conn: c}).Handle()
 }
 
-func (c *Connection) Close() (err error) {
+func (c *connection) Close() (err error) {
 	if c.closed.Load() {
 		return nil
 	}
@@ -99,7 +99,7 @@ func (c *Connection) Close() (err error) {
 	return err
 }
 
-func (c *Connection) Prepare(query string) (driver.Stmt, error) {
+func (c *connection) Prepare(query string) (driver.Stmt, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
@@ -119,7 +119,7 @@ func (c *Connection) Prepare(query string) (driver.Stmt, error) {
 	return stmt, nil
 }
 
-func (c *Connection) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+func (c *connection) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
@@ -148,11 +148,11 @@ func (c *Connection) PrepareContext(ctx context.Context, query string) (driver.S
 	}
 }
 
-func (c *Connection) Begin() (driver.Tx, error) {
+func (c *connection) Begin() (driver.Tx, error) {
 	return c.begin(false)
 }
 
-func (c *Connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+func (c *connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
@@ -179,7 +179,7 @@ func (c *Connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 	}
 }
 
-func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
+func (c *connection) begin(readOnly bool) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
@@ -191,14 +191,14 @@ func (c *Connection) begin(readOnly bool) (driver.Tx, error) {
 	return &tx{c}, nil
 }
 
-func (c *Connection) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+func (c *connection) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	dargs, err := namedValueToValue(args)
 	if err != nil {
 		return nil, err
 	}
 	return c.Exec(query, dargs)
 }
-func (c *Connection) Exec(query string, args []driver.Value) (driver.Result, error) {
+func (c *connection) Exec(query string, args []driver.Value) (driver.Result, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
@@ -220,7 +220,7 @@ func (c *Connection) Exec(query string, args []driver.Value) (driver.Result, err
 }
 
 // 方便自己执行sql
-func (c *Connection) exec(query string) error {
+func (c *connection) exec(query string) error {
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
@@ -233,11 +233,11 @@ func (c *Connection) exec(query string) error {
 	return nil
 }
 
-func (c *Connection) Query(query string, args []driver.Value) (driver.Rows, error) {
+func (c *connection) Query(query string, args []driver.Value) (driver.Rows, error) {
 	return nil, driver.ErrSkip
 }
 
-func (c *Connection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *connection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	dargs, err := namedValueToValue(args)
 	if err != nil {
 		return nil, err
@@ -245,19 +245,19 @@ func (c *Connection) QueryContext(ctx context.Context, query string, args []driv
 	return c.Query(query, dargs)
 }
 
-func (c *Connection) ResetSession(ctx context.Context) error {
+func (c *connection) ResetSession(ctx context.Context) error {
 	return nil
 }
 
-func (c *Connection) IsValid() bool {
+func (c *connection) IsValid() bool {
 	return true
 }
 
-var _ driver.SessionResetter = &Connection{}
-var _ driver.Validator = &Connection{}
+var _ driver.SessionResetter = &connection{}
+var _ driver.Validator = &connection{}
 
 // Dial → SetDeadline → InitIO → Auth → Handshake → ClearDeadline → Return
-func (c *Connection) connectWithContext(ctx context.Context) error {
+func (c *connection) connectWithContext(ctx context.Context) error {
 	// 1. timeout (逻辑不变)
 	if c.cfg.Timeout > 0 {
 		var cancel context.CancelFunc

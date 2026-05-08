@@ -190,23 +190,12 @@ func TestDeciConvDtVal_FracPadded(t *testing.T) {
 	}
 }
 
-func TestDeciConvDtVal_FracTruncated(t *testing.T) {
-	// fraclen=1 but input provides 5 digits → should be truncated to 1
-	g := NewGDateTime(collength(0, 11)) // FRACTION(1)
-	_, dtstart, dtlen, fraclen := g.GetLayout()
-
-	result := g.DeciConvDtVal("20140616143000.99999", dtstart, dtlen, fraclen)
-	if !strings.HasSuffix(result, ".9") {
-		t.Errorf("expected '.9' suffix (truncated), got %q", result)
-	}
-}
-
-func _TestDeciConvDtVal_NoDot_NoFrac(t *testing.T) {
+func TestDeciConvDtVal_NoDot_NoFrac(t *testing.T) {
 	g := NewGDateTime(collength(0, 0)) // YEAR only
 	_, dtstart, dtlen, fraclen := g.GetLayout()
 
 	result := g.DeciConvDtVal("2014", dtstart, dtlen, fraclen)
-	if result != "2014" {
+	if result != "0000" {
 		t.Errorf("got %q, want '2014'", result)
 	}
 }

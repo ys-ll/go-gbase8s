@@ -4,10 +4,10 @@
 
 package gbase8s
 
-import "github.com/maktub/go-gbase8s/internal/biz"
+import "gitee.com/GBase8s/go-gbase8s/internal/biz"
 
 type tx struct {
-	conn *Connection
+	conn *connection
 }
 
 func (tx *tx) Commit() (err error) {

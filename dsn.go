@@ -95,6 +95,9 @@ func ParseDSN(dsn string) (cfg *Config, err error) {
 		}
 		cfg.Addr = net.JoinHostPort(host, port)
 	}
+	if cfg.Addr == "" || cfg.GbasedbtServer == "" {
+		return nil, fmt.Errorf("invalid DSN: missing addr or server")
+	}
 	return
 }
 

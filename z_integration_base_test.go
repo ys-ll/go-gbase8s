@@ -18,13 +18,15 @@ var testDB *sql.DB
 
 func TestMain(m *testing.M) {
 	dsn := os.Getenv("GBASE_DSN")
+	// dsn = "gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true"
+	dsn = "gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true"
 	if dsn == "" {
 		println("skip integration test: GBASE_DSN not set")
 		os.Exit(0)
 	}
 
 	var err error
-	testDB, err = sql.Open("gbase8snew", dsn)
+	testDB, err = sql.Open("gbase8s", dsn)
 	if err != nil {
 		panic(err)
 	}
@@ -41,6 +43,32 @@ func TestMain(m *testing.M) {
 
 	_ = testDB.Close()
 	os.Exit(code)
+}
+
+// ---- Helpers ----
+
+func mustExec(ctx context.Context, t *testing.T, query string, args ...interface{}) {
+	t.Helper()
+	if _, err := testDB.ExecContext(ctx, query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
+}
+
+func mustQuery(ctx context.Context, t *testing.T, query string, args ...interface{}) *sql.Rows {
+	t.Helper()
+	rows, err := testDB.QueryContext(ctx, query, args...)
+	if err != nil {
+		t.Fatalf("query %q: %v", query, err)
+	}
+	return rows
+}
+
+func mustQueryRow(ctx context.Context, t *testing.T, query string, dest interface{}, args ...interface{}) {
+	t.Helper()
+	row := testDB.QueryRowContext(ctx, query, args...)
+	if err := row.Scan(dest); err != nil {
+		t.Fatalf("query row %q: %v", query, err)
+	}
 }
 
 func TestIntegration_Ping(t *testing.T) {
@@ -165,6 +193,18 @@ func TestIntegration_Concurrent(t *testing.T) {
 		if err := <-errCh; err != nil {
 			t.Fatalf("concurrent insert failed: %v", err)
 		}
+	}
+}
+
+func TestIntegration_Error(t *testing.T) {
+	_, err := testDB.Exec(`
+		CREATE TABLE IF NOT EXISTS test_go_driver (
+			id SERIAL PRIMARY KEY AUTO_INCREMENT,
+			name VARCHAR(50)
+		)
+	`)
+	if err == nil {
+		t.Fatalf("create table should failed: %v", err)
 	}
 }
 

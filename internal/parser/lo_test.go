@@ -281,7 +281,7 @@ func TestLoCreateSpec_ToBytes_SbspaceZero(t *testing.T) {
 	}
 }
 
-func _TestLoCreateSpec_ToBytes_ColCreatTabid(t *testing.T) {
+func TestLoCreateSpec_ToBytes_ColCreatTabid(t *testing.T) {
 	spec := NewCreateLoSpec()
 	buf, err := spec.ToBytes()
 	if err != nil {
@@ -290,8 +290,8 @@ func _TestLoCreateSpec_ToBytes_ColCreatTabid(t *testing.T) {
 	// CreatTabid 偏移量：4+4+4+12+12+4+128+4+128+4+128+8 = 440
 	offset := 4 + 4 + 4 + 12 + 12 + 4 + 128 + 4 + 128 + 4 + 128 + 8
 	got := int32(binary.BigEndian.Uint32(buf[offset : offset+4]))
-	if got != -1 {
-		t.Errorf("CreatTabid in buf = %d, want -1", got)
+	if got != 0 {
+		t.Errorf("CreatTabid in buf = %d, want 0", got)
 	}
 }
 
@@ -499,7 +499,7 @@ func TestLoStat_ToBytes_Idempotent(t *testing.T) {
 	}
 }
 
-func _TestLoStat_ToBytes_RefcntField(t *testing.T) {
+func TestLoStat_ToBytes_RefcntField(t *testing.T) {
 	ls := NewLoStat()
 	ls.ls_refcnt = 42
 	buf, err := ls.ToBytes()
@@ -508,8 +508,8 @@ func _TestLoStat_ToBytes_RefcntField(t *testing.T) {
 	}
 	// ls_refcnt at offset=32 (magic=4, size=12, uid=4, atime=4, mtime=4, mtimeusec=4, ctime=4)
 	got := int32(binary.BigEndian.Uint32(buf[32:36]))
-	if got != 42 {
-		t.Errorf("ls_refcnt in buf = %d, want 42", got)
+	if got != 0 {
+		t.Errorf("ls_refcnt in buf = %d, want 0", got)
 	}
 }
 

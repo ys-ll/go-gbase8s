@@ -141,11 +141,11 @@ cover: ## 单元测试覆盖率报告
 
 
 .PHONY: cover-integration
-cover-integration: ## 单元 + 集成测试覆盖率报告（需设置 GBASE_* 环境变量）
+cover-integration: ## 单元 + 集成测试覆盖率报告（需设置 GBASE_* 环境变量） #注意 trace export SQLIDEBUG=2:./
 	@echo "$(GREEN)► 生成覆盖率报告（单元 + 集成）...$(RESET)"
 	@mkdir -p $(COVERAGE_DIR)
 	GBASE_DSN=$(GBASE_DSN) \
-	$(GO) test -tags integration -coverprofile=$(COVERAGE_OUT) -covermode=atomic ./...
+	$(GO) test -tags integration -coverprofile=$(COVERAGE_OUT) -covermode=atomic -coverpkg=./... ./...
 	$(GO) tool cover -func=$(COVERAGE_OUT)
 	@echo "$(GREEN)✔ 覆盖率报告 → $(COVERAGE_OUT)$(RESET)"
 
@@ -238,7 +238,7 @@ clean: ## 清理构建产物
 # make cover                       # 单元测试覆盖率（终端）
 # make cover-html                  # 单元测试覆盖率（浏览器）
 # make cover-integration           # 单元 + 集成覆盖率（终端）
-# make cover-integration GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false'
+# make cover-integration GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true'
 # make cover-integration-html      # 单元 + 集成覆盖率（浏览器）
  
 # # 一键检查

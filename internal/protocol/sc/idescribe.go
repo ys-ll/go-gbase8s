@@ -7,9 +7,9 @@ package sc
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 // MaxFieldCount 最大字段数量限制，防止恶意数据导致内存溢出

@@ -13,15 +13,16 @@ import (
 	"time"
 )
 
-// 辅助函数：创建一个测试用的 Connection 实例以及与之相连的对端连接
-// 返回: *Connection (客户端), net.Conn (对端，用于模拟服务端), 清理函数
-func newTestConnection(t *testing.T) (*Connection, net.Conn, func()) {
+// 辅助函数：创建一个测试用的 connection 实例以及与之相连的对端连接
+// 返回: *connection (客户端), net.Conn (对端，用于模拟服务端), 清理函数
+func newTestConnection(t *testing.T) (*connection, net.Conn, func()) {
+	_ = t
 	client, server := net.Pipe()
 	cfg := &Config{
 		ReadTimeout:  500 * time.Millisecond,
 		WriteTimeout: 500 * time.Millisecond,
 	}
-	conn := &Connection{
+	conn := &connection{
 		conn:   client,
 		reader: bufio.NewReader(client),
 		writer: bufio.NewWriter(client),

@@ -5,10 +5,10 @@
 package bidir
 
 import (
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
-	"github.com/maktub/go-gbase8s/internal/protocol/base"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type exits struct {

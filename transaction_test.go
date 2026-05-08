@@ -15,7 +15,7 @@ import (
 // --- 辅助函数 ---
 
 // newTxWithConn 构造一个带有给定连接的 tx，方便各用例复用。
-func newTxWithConn(conn *Connection) *tx {
+func newTxWithConn(conn *connection) *tx {
 	return &tx{conn: conn}
 }
 
@@ -37,7 +37,7 @@ func TestCommit_NilConn(t *testing.T) {
 func TestCommit_ClosedConn(t *testing.T) {
 	t.Parallel()
 
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(true)
 
 	tr := newTxWithConn(conn)
@@ -59,7 +59,7 @@ func TestCommit_Success(t *testing.T) {
 
 	// 使用真实连接结构但未关闭，biz.Commit.Handle() 若返回 nil 则流程正常。
 	// 若 Handle() 内部依赖网络，此测试应在集成环境中运行。
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(false)
 
 	tr := newTxWithConn(conn)
@@ -89,7 +89,7 @@ func TestRollback_NilConn(t *testing.T) {
 func TestRollback_ClosedConn(t *testing.T) {
 	t.Parallel()
 
-	conn := &Connection{}
+	conn := &connection{}
 	conn.closed.Store(true)
 
 	tr := newTxWithConn(conn)

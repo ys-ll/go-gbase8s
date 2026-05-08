@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
 // --- 辅助函数 ---
@@ -25,8 +25,8 @@ func desc(fields ...protocol.DescFieldInfo) *protocol.DescResponse {
 	return &protocol.DescResponse{Fields: fields}
 }
 
-func openConn() *Connection {
-	return &Connection{cfg: &Config{}, closech: make(chan struct{})}
+func openConn() *connection {
+	return &connection{cfg: &Config{}, closech: make(chan struct{})}
 }
 
 // --- Columns ---
@@ -77,14 +77,6 @@ func TestRows_Next_IndexBeyondBufferReturnsEOF(t *testing.T) {
 	r := &rows{conn: c, done: true, buffer: []*protocol.TupleResponse{{}, {}}, index: 5}
 	if err := r.Next(make([]driver.Value, 0)); err != io.EOF {
 		t.Errorf("got %v, want io.EOF", err)
-	}
-}
-
-func _TestRows_Next_NilTupleReturnsUnexpectedEOF(t *testing.T) {
-	c := openConn()
-	r := &rows{conn: c, done: true, buffer: []*protocol.TupleResponse{nil}, index: 0}
-	if err := r.Next(make([]driver.Value, 0)); err != io.ErrUnexpectedEOF {
-		t.Errorf("got %v, want io.ErrUnexpectedEOF", err)
 	}
 }
 

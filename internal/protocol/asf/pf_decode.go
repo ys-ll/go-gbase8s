@@ -7,7 +7,7 @@ package asf
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 func (p *PF) getStrVal(conn util.Transport) (str string, err error) {

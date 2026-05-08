@@ -7,11 +7,11 @@ package biz
 import (
 	"encoding/binary"
 
-	"github.com/maktub/go-gbase8s/internal/constants"
-	"github.com/maktub/go-gbase8s/internal/protocol"
-	"github.com/maktub/go-gbase8s/internal/protocol/bidir"
-	"github.com/maktub/go-gbase8s/internal/protocol/sc"
-	"github.com/maktub/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol/sc"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 const DefaultBufferSize = 1024

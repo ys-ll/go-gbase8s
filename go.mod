@@ -1,3 +1,3 @@
-module github.com/maktub/go-gbase8s
+module gitee.com/GBase8s/go-gbase8s
 
-go 1.19.0
+go 1.18.0

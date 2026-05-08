@@ -8,22 +8,28 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 
-	"github.com/maktub/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
-const driverName = "gbase8snew"
+const driverName = "gbase8s"
 
-type Gbase8sDriver struct{}
+var (
+	_ driver.Driver        = (*gbase8sDriver)(nil)
+	_ driver.DriverContext = (*gbase8sDriver)(nil)
+)
+
+type gbase8sDriver struct{}
 
 func init() {
 	if driverName != "" {
-		sql.Register(driverName, &Gbase8sDriver{})
+		sql.Register(driverName, &gbase8sDriver{})
 	}
 	protocol.InitGbaseGoTrace()
 }
 
-func (g Gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {
+func (g gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {
 	cfg, err := ParseDSN(dsn)
 	if err != nil {
 		return nil, err
@@ -31,7 +37,7 @@ func (g Gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {
 	return newConnector(cfg), nil
 }
 
-func (g Gbase8sDriver) Open(dsn string) (driver.Conn, error) {
+func (g gbase8sDriver) Open(dsn string) (driver.Conn, error) {
 	connector, err := g.OpenConnector(dsn)
 	if err != nil {
 		return nil, err
@@ -40,6 +46,9 @@ func (g Gbase8sDriver) Open(dsn string) (driver.Conn, error) {
 }
 
 func NewConnector(cfg *Config) (driver.Connector, error) {
+	if cfg == nil {
+		return nil, errors.New("gbase8s: config must not be nil")
+	}
 	cfg = cfg.Clone()
 	return newConnector(cfg), nil
 }

@@ -9,12 +9,12 @@ import (
 	"database/sql/driver"
 	"fmt"
 
-	"github.com/maktub/go-gbase8s/internal/biz"
-	"github.com/maktub/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/biz"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
 type stmt struct {
-	conn     *Connection
+	conn     *connection
 	stmtType uint16
 	stmtID   uint16
 	desc     *protocol.DescResponse
