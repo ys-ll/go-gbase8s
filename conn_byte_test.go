@@ -9,445 +9,404 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-// 辅助函数：创建一个测试用的 connection 实例以及与之相连的对端连接
-// 返回: *connection (客户端), net.Conn (对端，用于模拟服务端), 清理函数
-func newTestConnection(t *testing.T) (*connection, net.Conn, func()) {
-	_ = t
-	client, server := net.Pipe()
-	cfg := &Config{
-		ReadTimeout:  500 * time.Millisecond,
-		WriteTimeout: 500 * time.Millisecond,
-	}
-	conn := &connection{
-		conn:   client,
-		reader: bufio.NewReader(client),
-		writer: bufio.NewWriter(client),
-		cfg:    cfg,
-		unread: nil,
-	}
-	cleanup := func() {
-		client.Close()
-		server.Close()
-	}
-	return conn, server, cleanup
+const newConst = "failed to set read deadline"
+
+type mockConn struct {
+	readDeadlineErr  error
+	writeDeadlineErr error
 }
 
-// 测试 WriteMessage 成功发送
-func TestWriteMessage_Success(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
+func (m *mockConn) Read(b []byte) (n int, err error) {
+	return 0, io.EOF
+}
 
-	msg := []byte("hello world")
-	errCh := make(chan error, 1)
-	go func() {
-		// 从对端读取数据并验证
-		buf := make([]byte, len(msg))
-		_, err := io.ReadFull(server, buf)
+func (m *mockConn) Write(b []byte) (n int, err error) {
+	return len(b), nil
+}
+
+func (m *mockConn) Close() error {
+	return nil
+}
+
+func (m *mockConn) LocalAddr() net.Addr {
+	return nil
+}
+
+func (m *mockConn) RemoteAddr() net.Addr {
+	return nil
+}
+
+func (m *mockConn) SetDeadline(t time.Time) error {
+	return nil
+}
+
+func (m *mockConn) SetReadDeadline(t time.Time) error {
+	return m.readDeadlineErr
+}
+
+func (m *mockConn) SetWriteDeadline(t time.Time) error {
+	return m.writeDeadlineErr
+}
+
+type mockWriter struct {
+	writeErr error
+	flushErr error
+}
+
+func (m *mockWriter) Write(p []byte) (int, error) {
+	if m.writeErr != nil {
+		return 0, m.writeErr
+	}
+
+	return len(p), nil
+}
+
+func (m *mockWriter) Flush() error {
+	return m.flushErr
+}
+
+func newTestConnection(data string) *connection {
+	return &connection{
+		reader: bufio.NewReader(strings.NewReader(data)),
+		writer: bufio.NewWriter(io.Discard),
+		conn:   &mockConn{},
+		cfg: &Config{
+			ReadTimeout:  time.Second,
+			WriteTimeout: time.Second,
+		},
+		mu: sync.Mutex{},
+	}
+}
+
+func TestConnectionWriteMessage(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		c := newTestConnection("")
+
+		err := c.WriteMessage([]byte("hello"))
 		if err != nil {
-			errCh <- err
-			return
+			t.Fatalf("unexpected err: %v", err)
 		}
-		if string(buf) != string(msg) {
-			errCh <- errors.New("data mismatch")
-			return
+	})
+
+	t.Run("set write deadline failed", func(t *testing.T) {
+		c := newTestConnection("")
+
+		c.conn = &mockConn{
+			writeDeadlineErr: errors.New("deadline failed"),
 		}
-		errCh <- nil
-	}()
 
-	err := conn.WriteMessage(msg)
-	if err != nil {
-		t.Fatalf("WriteMessage failed: %v", err)
-	}
-	if err := <-errCh; err != nil {
-		t.Fatalf("server read error: %v", err)
-	}
+		err := c.WriteMessage([]byte("hello"))
+
+		if err == nil {
+			t.Fatal("gt expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to set write deadline") {
+			t.Fatalf("rr unexpected err: %v", err)
+		}
+	})
+
+	t.Run("write failed", func(t *testing.T) {
+		c := newTestConnection("")
+
+		c.writer = &mockWriter{
+			writeErr: errors.New("write failed"),
+		}
+
+		err := c.WriteMessage([]byte("hello"))
+
+		if err == nil {
+			t.Fatal("xd expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to write message") {
+			t.Fatalf("xd unexpected err: %v", err)
+		}
+	})
+
+	t.Run("flush failed", func(t *testing.T) {
+		c := newTestConnection("")
+
+		c.writer = &mockWriter{
+			flushErr: errors.New("flush failed"),
+		}
+
+		err := c.WriteMessage([]byte("hello"))
+
+		if err == nil {
+			t.Fatal("kl expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to flush writer") {
+			t.Fatalf("jkj unexpected err: %v", err)
+		}
+	})
 }
 
-// 测试 WriteMessage 写超时
-func TestWriteMessage_Timeout(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
-	// 设置极短的写超时，并且对端不读取，导致写入阻塞超时
-	conn.cfg.WriteTimeout = 1 * time.Millisecond
-	msg := []byte("hello")
+func TestConnectionReadN(t *testing.T) {
+	t.Run("n <= 0", func(t *testing.T) {
+		c := newTestConnection("")
 
-	// 不启动 goroutine 读取 server，写入会阻塞直到超时
-	err := conn.WriteMessage(msg)
-	if err == nil {
-		t.Fatal("expected timeout error, got nil")
-	}
-	// 清理 server 上的挂起数据，避免 goroutine 泄漏
-	go io.Copy(io.Discard, server)
-}
+		data, err := c.ReadN(0)
 
-// 测试 WriteMessage 底层写错误（模拟连接关闭）
-func TestWriteMessage_WriteError(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	// 立即关闭 server，使 client 写入失败
-	server.Close()
-	defer cleanup()
-
-	msg := []byte("hello")
-	err := conn.WriteMessage(msg)
-	if err == nil {
-		t.Fatal("expected write error, got nil")
-	}
-}
-
-// 测试 ReadN 基本功能（无 unread 数据）
-func TestReadN_Basic(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
-
-	data := []byte("abcdefghij")
-	// 预写入数据到对端
-	go func() {
-		_, err := server.Write(data)
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("olo unexpected err: %v", err)
 		}
-	}()
 
-	// 读取 5 个字节
-	n := 5
-	result, err := conn.ReadN(n)
-	if err != nil {
-		t.Fatalf("ReadN failed: %v", err)
-	}
-	if string(result) != string(data[:n]) {
-		t.Errorf("expected %q, got %q", data[:n], result)
-	}
+		if len(data) != 0 {
+			t.Fatalf("xd expected empty")
+		}
+	})
 
-	// 读取剩余字节
-	remaining := len(data) - n
-	result2, err := conn.ReadN(remaining)
-	if err != nil {
-		t.Fatalf("ReadN second call failed: %v", err)
-	}
-	if string(result2) != string(data[n:]) {
-		t.Errorf("expected %q, got %q", data[n:], result2)
-	}
-}
+	t.Run("set read deadline fail", func(t *testing.T) {
+		c := newTestConnection("")
 
-// 测试 ReadN 与 Unread 交互
-func TestReadN_WithUnread(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
+		c.conn = &mockConn{
+			readDeadlineErr: errors.New("deadline fail"),
+		}
 
-	// 先退回一些数据
-	unreadData := []byte("xyz")
-	err := conn.Unread(unreadData)
-	if err != nil {
-		t.Fatalf("Unread failed: %v", err)
-	}
+		_, err := c.ReadN(1)
 
-	// 再从对端写入一些数据
-	serverData := []byte("abcde")
-	go func() {
-		_, err := server.Write(serverData)
+		if err == nil {
+			t.Fatal("xd expected error")
+		}
+
+		if !strings.Contains(err.Error(), newConst) {
+			t.Fatalf("rfg unexpected err: %v", err)
+		}
+	})
+
+	t.Run("read unread only", func(t *testing.T) {
+		c := newTestConnection("")
+
+		c.unread = []byte("hello")
+
+		data, err := c.ReadN(3)
+
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("xdfe unexpected err: %v", err)
 		}
-	}()
 
-	// 读取 5 个字节，应该先读到 unread 中的 3 个，再读到 server 的前 2 个
-	result, err := conn.ReadN(5)
-	if err != nil {
-		t.Fatalf("ReadN failed: %v", err)
-	}
-	expected := "xyzab"
-	if string(result) != expected {
-		t.Errorf("expected %q, got %q", expected, result)
-	}
+		if string(data) != "hel" {
+			t.Fatalf("oi unexpected data: %s", data)
+		}
 
-	// 再读剩余 server 数据
-	result2, err := conn.ReadN(3) // server 还有 "cde"
-	if err != nil {
-		t.Fatalf("ReadN second call failed: %v", err)
-	}
-	if string(result2) != "cde" {
-		t.Errorf("expected %q, got %q", "cde", result2)
-	}
-}
+		if string(c.unread) != "lo" {
+			t.Fatalf("io unexpected unread: %s", c.unread)
+		}
+	})
 
-// 测试 ReadN 参数 n <= 0
-func TestReadN_ZeroOrNegative(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+	t.Run("read unread and socket", func(t *testing.T) {
+		c := newTestConnection("world")
 
-	result, err := conn.ReadN(0)
-	if err != nil {
-		t.Fatalf("ReadN(0) failed: %v", err)
-	}
-	if len(result) != 0 {
-		t.Errorf("expected empty slice, got %v", result)
-	}
+		c.unread = []byte("he")
 
-	result, err = conn.ReadN(-5)
-	if err != nil {
-		t.Fatalf("ReadN(-5) failed: %v", err)
-	}
-	if len(result) != 0 {
-		t.Errorf("expected empty slice, got %v", result)
-	}
-}
+		data, err := c.ReadN(5)
 
-// 测试 ReadN 读取错误（连接关闭）
-func TestReadN_Error(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	server.Close() // 关闭对端，导致读取失败
-	defer cleanup()
-
-	_, err := conn.ReadN(10)
-	if err == nil {
-		t.Fatal("expected read error, got nil")
-	}
-}
-
-// 测试 ReadN 超时
-func TestReadN_Timeout(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
-	conn.cfg.ReadTimeout = 10 * time.Millisecond
-
-	// 没有对端写入数据，读取应该超时
-	_, err := conn.ReadN(100)
-	if err == nil {
-		t.Fatal("expected timeout error, got nil")
-	}
-}
-
-// 测试 ReadFull 基本功能（无 unread）
-func TestReadFull_Basic(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
-
-	data := []byte("hello world")
-	go func() {
-		_, err := server.Write(data)
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("uuu unexpected err: %v", err)
 		}
-	}()
 
-	buf := make([]byte, len(data))
-	err := conn.ReadFull(buf)
-	if err != nil {
-		t.Fatalf("ReadFull failed: %v", err)
-	}
-	if string(buf) != string(data) {
-		t.Errorf("expected %q, got %q", data, buf)
-	}
+		if string(data) != "hewor" {
+			t.Fatalf("xf unexpected data: %s", data)
+		}
+	})
+
+	t.Run("socket read failed", func(t *testing.T) {
+		c := newTestConnection("ab")
+
+		_, err := c.ReadN(5)
+
+		if err == nil {
+			t.Fatal("ocp expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to read") {
+			t.Fatalf("ght unexpected err: %v", err)
+		}
+	})
 }
 
-// 测试 ReadFull 与 Unread 交互
-func TestReadFull_WithUnread(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
+func TestConnectionReadFull(t *testing.T) {
+	t.Run("empty buffer", func(t *testing.T) {
+		c := newTestConnection("")
 
-	unreadData := []byte("pre")
-	err := conn.Unread(unreadData)
-	if err != nil {
-		t.Fatalf("Unread failed: %v", err)
-	}
+		err := c.ReadFull(nil)
 
-	serverData := []byte("fixed")
-	go func() {
-		_, err := server.Write(serverData)
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("oiu unexpected err: %v", err)
 		}
-	}()
+	})
 
-	buf := make([]byte, len(unreadData)+len(serverData))
-	err = conn.ReadFull(buf)
-	if err != nil {
-		t.Fatalf("ReadFull failed: %v", err)
-	}
-	expected := "prefixed"
-	if string(buf) != expected {
-		t.Errorf("expected %q, got %q", expected, buf)
-	}
-}
+	t.Run("set read deadline faileds", func(t *testing.T) {
+		c := newTestConnection("")
 
-// 测试 ReadFull 空缓冲区
-func TestReadFull_EmptyBuffer(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+		c.conn = &mockConn{
+			readDeadlineErr: errors.New("deadline faileds"),
+		}
 
-	err := conn.ReadFull([]byte{})
-	if err != nil {
-		t.Fatalf("ReadFull with empty buffer failed: %v", err)
-	}
-}
+		buf := make([]byte, 1)
 
-// 测试 ReadFull 读取错误
-func TestReadFull_Error(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	server.Close()
-	defer cleanup()
+		err := c.ReadFull(buf)
 
-	buf := make([]byte, 10)
-	err := conn.ReadFull(buf)
-	if err == nil {
-		t.Fatal("expected read error, got nil")
-	}
-}
+		if err == nil {
+			t.Fatal("xyu expected error")
+		}
 
-// 测试 ReadFull 超时
-func TestReadFull_Timeout(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
-	conn.cfg.ReadTimeout = 10 * time.Millisecond
+		if !strings.Contains(err.Error(), newConst) {
+			t.Fatalf("pfg unexpected err: %v", err)
+		}
+	})
 
-	buf := make([]byte, 100)
-	err := conn.ReadFull(buf)
-	if err == nil {
-		t.Fatal("expected timeout error, got nil")
-	}
-}
+	t.Run("read unread only", func(t *testing.T) {
+		c := newTestConnection("")
 
-// 测试 PeekN 基本功能
-func TestPeekN_Basic(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
+		c.unread = []byte("hello")
 
-	data := []byte("peek me")
-	go func() {
-		_, err := server.Write(data)
+		buf := make([]byte, 3)
+
+		err := c.ReadFull(buf)
+
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("xuo unexpected err: %v", err)
 		}
-	}()
 
-	// 等待数据到达
-	time.Sleep(50 * time.Millisecond)
+		if string(buf) != "hel" {
+			t.Fatalf("hyt unexpected buf: %s", buf)
+		}
 
-	peeked, err := conn.PeekN(4)
-	if err != nil {
-		t.Fatalf("PeekN failed: %v", err)
-	}
-	if string(peeked) != "peek" {
-		t.Errorf("expected %q, got %q", "peek", peeked)
-	}
+		if string(c.unread) != "lo" {
+			t.Fatalf("hhj unexpected unread: %s", c.unread)
+		}
+	})
 
-	// 再次 Peek 应该看到相同数据（未被消耗）
-	peeked2, err := conn.PeekN(4)
-	if err != nil {
-		t.Fatalf("second PeekN failed: %v", err)
-	}
-	if string(peeked2) != "peek" {
-		t.Errorf("expected %q, got %q", "peek", peeked2)
-	}
+	t.Run("read unread and socket", func(t *testing.T) {
+		c := newTestConnection("world")
 
-	// 实际读取数据，验证 Peek 没有消耗
-	readBuf := make([]byte, len(data))
-	err = conn.ReadFull(readBuf)
-	if err != nil {
-		t.Fatalf("ReadFull failed: %v", err)
-	}
-	if string(readBuf) != string(data) {
-		t.Errorf("expected %q, got %q", data, readBuf)
-	}
-}
+		c.unread = []byte("he")
 
-// 测试 PeekN 参数 n=0
-func TestPeekN_Zero(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+		buf := make([]byte, 5)
 
-	peeked, err := conn.PeekN(0)
-	if err != nil {
-		t.Fatalf("PeekN(0) failed: %v", err)
-	}
-	if len(peeked) != 0 {
-		t.Errorf("expected empty slice, got %v", peeked)
-	}
-}
+		err := c.ReadFull(buf)
 
-// 测试 PeekN 错误（peek 超过可用数据）
-func TestPeekN_Error(t *testing.T) {
-	conn, server, cleanup := newTestConnection(t)
-	defer cleanup()
-
-	// 只写入少量数据
-	go func() {
-		_, err := server.Write([]byte("small"))
 		if err != nil {
-			t.Errorf("server write error: %v", err)
+			t.Fatalf("ofu unexpected err: %v", err)
 		}
-	}()
 
-	time.Sleep(50 * time.Millisecond)
+		if string(buf) != "hewor" {
+			t.Fatalf("kij unexpected buf: %s", buf)
+		}
+	})
 
-	// 尝试 peek 更多字节，应该返回错误（bufio.Reader 会返回 ErrBufferFull 或 EOF）
-	_, err := conn.PeekN(100)
-	if err == nil {
-		t.Fatal("expected peek error, got nil")
-	}
+	t.Run("socket read failed", func(t *testing.T) {
+		c := newTestConnection("ab")
+
+		buf := make([]byte, 5)
+
+		err := c.ReadFull(buf)
+
+		if err == nil {
+			t.Fatal("lhf expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to read into buffer") {
+			t.Fatalf("gtr unexpected err: %v", err)
+		}
+	})
 }
 
-// 测试 Unread 基本功能
-func TestUnread_Basic(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+func TestConnectionPeekN(t *testing.T) {
+	t.Run("n == 0", func(t *testing.T) {
+		c := newTestConnection("")
 
-	data := []byte("back")
-	err := conn.Unread(data)
-	if err != nil {
-		t.Fatalf("Unread failed: %v", err)
-	}
+		data, err := c.PeekN(0)
 
-	// 读取应该返回退回的数据
-	read, err := conn.ReadN(len(data))
-	if err != nil {
-		t.Fatalf("ReadN after Unread failed: %v", err)
-	}
-	if string(read) != string(data) {
-		t.Errorf("expected %q, got %q", data, read)
-	}
+		if err != nil {
+			t.Fatalf("xgt unexpected err: %v", err)
+		}
+
+		if len(data) != 0 {
+			t.Fatalf("xjy expected empty")
+		}
+	})
+
+	t.Run("set read deadline failure", func(t *testing.T) {
+		c := newTestConnection("")
+
+		c.conn = &mockConn{
+			readDeadlineErr: errors.New("deadline failure"),
+		}
+
+		_, err := c.PeekN(1)
+
+		if err == nil {
+			t.Fatal("err expected error")
+		}
+
+		if !strings.Contains(err.Error(), newConst) {
+			t.Fatalf("sdx unexpected err: %v", err)
+		}
+	})
+
+	t.Run("success", func(t *testing.T) {
+		c := newTestConnection("hello")
+
+		data, err := c.PeekN(3)
+
+		if err != nil {
+			t.Fatalf("oiyt unexpected err: %v", err)
+		}
+
+		if string(data) != "hel" {
+			t.Fatalf("htse unexpected data: %s", data)
+		}
+	})
+
+	t.Run("peek failed", func(t *testing.T) {
+		c := newTestConnection("ab")
+
+		_, err := c.PeekN(5)
+
+		if err == nil {
+			t.Fatal("liyt expected error")
+		}
+
+		if !strings.Contains(err.Error(), "failed to peek") {
+			t.Fatalf("bcfd unexpected err: %v", err)
+		}
+	})
 }
 
-// 测试多次 Unread，顺序应为 LIFO? 注意代码中 unread = append(b, c.unread...)，所以新退回的数据在前面。
-func TestUnread_Multiple(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+func TestConnectionUnread(t *testing.T) {
+	t.Run("empty", func(t *testing.T) {
+		c := newTestConnection("")
 
-	err := conn.Unread([]byte("first"))
-	if err != nil {
-		t.Fatalf("first Unread failed: %v", err)
-	}
-	err = conn.Unread([]byte("second"))
-	if err != nil {
-		t.Fatalf("second Unread failed: %v", err)
-	}
+		err := c.Unread(nil)
 
-	// 预期读取顺序：second 在前，first 在后
-	read, err := conn.ReadN(11) // "second" + "first" = 6+5=11? 实际 "second" 6字节，"first" 5字节
-	if err != nil {
-		t.Fatalf("ReadN after multiple Unread failed: %v", err)
-	}
-	expected := "secondfirst"
-	if string(read) != expected {
-		t.Errorf("expected %q, got %q", expected, read)
-	}
-}
+		if err != nil {
+			t.Fatalf("poch unexpected err: %v", err)
+		}
+	})
 
-// 测试 Unread 空切片或 nil
-func TestUnread_Empty(t *testing.T) {
-	conn, _, cleanup := newTestConnection(t)
-	defer cleanup()
+	t.Run("success", func(t *testing.T) {
+		c := newTestConnection("")
 
-	err := conn.Unread([]byte{})
-	if err != nil {
-		t.Fatalf("Unread with empty slice failed: %v", err)
-	}
-	err = conn.Unread(nil)
-	if err != nil {
-		t.Fatalf("Unread with nil failed: %v", err)
-	}
+		c.unread = []byte("world")
+
+		err := c.Unread([]byte("hello"))
+
+		if err != nil {
+			t.Fatalf("kyft unexpected err: %v", err)
+		}
+
+		if string(c.unread) != "helloworld" {
+			t.Fatalf("jhct unexpected unread: %s", c.unread)
+		}
+	})
 }

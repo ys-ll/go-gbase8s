@@ -146,7 +146,10 @@ gbase8s://gbasedbt:gbasedb@127.0.0.1:9088/testdb?GBASEDBTSERVER=gbaseserver&PROT
 | DB_LOCALE      | Database locale (e.g. `zh_CN.utf8`)                                              |
 | CLIENT_LOCALE  | Client locale (e.g. `zh_CN.utf8`)                                                |
 | DBDATE         | Date format (e.g. `Y4MD-`)                                                       |
-| glog           | GBase internal logging level (e.g. `0`)                                          |
+| gbug           | GBase internal dbug protocol (e.g. `0`)                                          |
+| IFX_ALLOW_NEWLINE    | 't'（或 'T'、1）：允许换行符  'f'（或 'F'、0）：禁止换行符                                           |
+
+
 
 ---
 

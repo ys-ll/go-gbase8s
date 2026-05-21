@@ -27,6 +27,26 @@ type rows struct {
 	done   bool
 }
 
+var (
+	rowsClose = func(conn *connection, sid uint16) error {
+		return biz.NewClose(conn).Handle(sid)
+	}
+
+	rowsFetch = func(conn *connection, sid uint16, desc *protocol.DescResponse) ([]*protocol.TupleResponse, error) {
+		return biz.NewFetch(conn).Handle(sid, desc)
+	}
+
+	rowsFetchBlob = func(conn *connection, sid uint16, header []byte) ([]byte, error) {
+		return biz.NewFetchBlob(conn).Handle(sid, header)
+	}
+
+	rowsParseField = parser.ParseField
+
+	rowsLargeData = func(conn *connection, b []byte) ([]byte, error) {
+		return biz.NewLargeData(conn).HandleReadData(b)
+	}
+)
+
 func (r *rows) Columns() []string {
 	fields := r.desc.Fields
 	cols := make([]string, len(fields))
@@ -37,7 +57,7 @@ func (r *rows) Columns() []string {
 }
 
 func (r *rows) Close() error {
-	if err := (&biz.Close{Conn: r.conn}).Handle(r.sid); err != nil {
+	if err := rowsClose(r.conn, r.sid); err != nil {
 		return r.conn.markBadConn(err)
 	}
 	r.buffer = nil
@@ -54,7 +74,7 @@ func (r *rows) Next(dest []driver.Value) error {
 	}
 
 	for (len(r.buffer) == 0 || r.index >= len(r.buffer)) && !r.done {
-		data, err := (&biz.Fetch{Conn: r.conn}).Handle(r.sid, r.desc)
+		data, err := rowsFetch(r.conn, r.sid, r.desc)
 		if err != nil {
 			return r.conn.markBadConn(err)
 		}
@@ -103,13 +123,13 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	offset := 0
 	parseTime := r.conn.cfg.ParseTime
 	cbackFunc := func(b []byte) ([]byte, error) {
-		return (&biz.LargeData{Conn: r.conn}).HandleReadData(b)
+		return rowsLargeData(r.conn, b)
 	}
 	for i, field := range fields {
 		if offset >= len(rawData) {
 			return fmt.Errorf("unexpected end of tuple data at column %d (offset:%d,len:%d)", i, offset, len(rawData))
 		}
-		offset, val, blobHeader, err = parser.ParseField(rawData, field, offset, cbackFunc, parseTime)
+		offset, val, blobHeader, err = rowsParseField(rawData, field, offset, cbackFunc, parseTime)
 		if err != nil {
 			return r.conn.markBadConn(err)
 		}
@@ -120,7 +140,7 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	}
 
 	for _, blobx := range tmpBlob {
-		data, err := (&biz.FetchBlob{Conn: r.conn}).Handle(r.sid, blobx.header)
+		data, err := rowsFetchBlob(r.conn, r.sid, blobx.header)
 		if err != nil {
 			return r.conn.markBadConn(err)
 		}
@@ -158,7 +178,7 @@ func (r *rows) ColumnTypePrecisionScale(i int) (precision, scale int64, ok bool)
 		return 0, 0, false
 	}
 	switch r.ColumnTypeDatabaseTypeName(i) {
-	case "SMALLFLOAT", "FLOAT", "DOUBLE", "DECIMAL", "MONEY":
+	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
 		_, precision, scale := util.GetDecimalLength(int(r.desc.Fields[i].Len))
 		return int64(precision), int64(scale), true
 	}
@@ -169,22 +189,21 @@ func (r *rows) ColumnTypeScanType(i int) reflect.Type {
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
 		return reflect.TypeOf(nil)
 	}
-
 	switch r.ColumnTypeDatabaseTypeName(i) {
-	case "CHAR", "NCHAR", "VARCHAR", "VARCHAR2", "NVARCHAR", "NVARCHAR2", "LVARCHAR", "TEXT":
+	case TypeChar, TypeNChar, TypeVarChar, TypeVarChar2, TypeNVarChar, TypeNVarChar2, TypeLVarChar, TypeText, TypeJSON:
 		return reflect.TypeOf("")
-	case "SMALLINT", "INTEGER", "INT", "BIGINT", "INT8", "BIGSERIAL", "SERIAL8", "SERIAL":
+	case TypeSmallInt, TypeInteger, TypeInt, TypeBigInt, TypeInt8, TypeBigSerial, TypeSerial8, TypeSerial:
 		return reflect.TypeOf(int64(0))
-	case "SMALLFLOAT", "FLOAT", "DOUBLE", "DECIMAL", "MONEY":
+	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
 		return reflect.TypeOf(float64(0))
-	case "DATE", "DATETIME", "INTERVAL":
+	case TypeDate, TypeDateTime, TypeInterval:
 		if r.conn.cfg.ParseTime {
 			return reflect.TypeOf(time.Time{})
 		}
 		return reflect.TypeOf("")
-	case "BOOL":
+	case TypeBool:
 		return reflect.TypeOf(false)
-	default: //  "BYTES",
+	default: // "BYTES", BLOB CLOB
 		return reflect.TypeOf([]byte{})
 	}
 }

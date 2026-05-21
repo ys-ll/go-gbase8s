@@ -10,18 +10,34 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
+type PipeExecutor interface {
+	ExecuteSimple(msgs ...Message) error
+	Execute(msgs ...Message) ([]interface{}, error)
+}
+
 type Rollback struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewRollback(conn util.Transport) *Rollback {
+	return &Rollback{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // xact_stat + eof
 func (r *Rollback) Handle() error {
-	err := NewPipeline(r.Conn).ExecuteSimple(
+	err := r.Executor.ExecuteSimple(
 		cs.NewRbworkMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("rollback_handle", util.KindProtocol, "failed to execute rollback", err)
+		return util.Wrap(
+			"rollback_handle",
+			util.KindProtocol,
+			"failed to execute rollback",
+			err,
+		)
 	}
 	return nil
 }

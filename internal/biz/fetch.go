@@ -12,7 +12,13 @@ import (
 )
 
 type Fetch struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewFetch(conn util.Transport) *Fetch {
+	return &Fetch{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // tuple + done	+ cost + eof
@@ -21,7 +27,7 @@ func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.
 	if desc == nil {
 		return nil, util.New("fetch_handle", util.KindProtocol, "description response cannot be nil")
 	}
-	resp, err := NewPipeline(f.Conn).Execute(
+	resp, err := f.Executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewRetTypeMsg(desc.Fields),
 		cs.NewNfetchMsg(desc.TupleSize),

@@ -12,13 +12,19 @@ import (
 )
 
 type RawQuery struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewRawQuery(conn util.Transport) *RawQuery {
+	return &RawQuery{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // 仅支持单条数据的查询， 多条走prepare逻辑
 // describe + tuple + done + cost + eof
 func (r *RawQuery) Handle(sql string) ([][]byte, error) {
-	resp, err := NewPipeline(r.Conn).Execute(
+	resp, err := r.Executor.Execute(
 		cs.NewCommandMsg(sql),
 		cs.NewNdescribeMsg(),
 		// cs.NewRetTypeMsg(Fields),

@@ -11,12 +11,18 @@ import (
 )
 
 type Handshake struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewHandshake(conn util.Transport) *Handshake {
+	return &Handshake{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // protocols + eof
 func (h *Handshake) Handle() error {
-	err := NewPipeline(h.Conn).ExecuteSimple(
+	err := h.Executor.ExecuteSimple(
 		bidir.NewProtocols(),
 		bidir.NewEof(),
 	)
@@ -24,7 +30,7 @@ func (h *Handshake) Handle() error {
 		return util.Wrap("handshake_handle", util.KindProtocol, "failed to execute protocols handshake", err)
 	}
 
-	err = NewPipeline(h.Conn).ExecuteSimple(
+	err = h.Executor.ExecuteSimple(
 		cs.NewInfoMsg(),
 		bidir.NewEof(),
 	)

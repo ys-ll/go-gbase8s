@@ -11,12 +11,18 @@ import (
 )
 
 type Close struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewClose(conn util.Transport) *Close {
+	return &Close{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // eof
 func (c *Close) Handle(stmtID uint16) error {
-	err := NewPipeline(c.Conn).ExecuteSimple(
+	err := c.Executor.ExecuteSimple(
 		cs.NewIdMsg(stmtID),
 		cs.NewCloseMsg(),
 		bidir.NewEof(),

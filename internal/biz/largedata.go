@@ -14,7 +14,13 @@ import (
 )
 
 type LargeData struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewLargeData(conn util.Transport) *LargeData {
+	return &LargeData{
+		Executor: NewPipeline(conn),
+	}
 }
 
 const (
@@ -37,7 +43,7 @@ func (l *LargeData) handerID(signature string) (uint32, error) {
 		return hander, nil
 	}
 	var hander uint32
-	resp, err := NewPipeline(l.Conn).Execute(
+	resp, err := l.Executor.Execute(
 		bidir.NewGetroutine(signature),
 		bidir.NewEof(),
 	)
@@ -83,13 +89,13 @@ func (l *LargeData) createLoSpec(handerID uint32) (lofd int16, data []byte, err 
 			},
 		},
 	}
-	resp, err := NewPipeline(l.Conn).Execute(
+	resp, err := l.Executor.Execute(
 		cs.NewExfproutineMsg(handerID, createBindNum, false),
 		cs.NewBindMsg([]any{loSpec, loWrOnly, bo}, idesc, nil),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		err = util.Wrap("create_lo_spec", util.KindProtocol, "failed to execute create_lo_spec", err)
 		return
 	}
 	for _, response := range resp {
@@ -130,13 +136,13 @@ func (l *LargeData) openLoSpec(handerID uint32, b []byte) (lofd int16, err error
 			},
 		},
 	}
-	resp, err := NewPipeline(l.Conn).Execute(
+	resp, err := l.Executor.Execute(
 		cs.NewExfproutineMsg(handerID, openBindNum, false),
 		cs.NewBindMsg([]any{b, loRdWr}, idesc, nil),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		err = util.Wrap("open_lo_spec", util.KindProtocol, "failed to execute open_lo_spec", err)
 		return
 	}
 	for _, response := range resp {
@@ -174,13 +180,13 @@ func (l *LargeData) statLoSpec(handerID uint32, lofd int16) (data []byte, err er
 		},
 	}
 	d, _ := parser.NewLoStat().ToBytes()
-	resp, err := NewPipeline(l.Conn).Execute(
+	resp, err := l.Executor.Execute(
 		cs.NewExfproutineMsg(handerID, openBindNum, false),
 		cs.NewBindMsg([]any{lofd, d}, idesc, nil),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		err = util.Wrap("stat_lo_spec", util.KindProtocol, "failed to execute stat_lo_spec", err)
 		return
 	}
 	for _, response := range resp {
@@ -198,14 +204,14 @@ func (l *LargeData) statLoSpec(handerID uint32, lofd int16) (data []byte, err er
 		}
 	}
 	if len(data) != 644 {
-		err = util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		err = util.Wrap("stat_lo_spec_size", util.KindProtocol, "failed to execute stat_lo_spec_size", err)
 		return
 	}
 	return
 }
 
 func (l *LargeData) writeLo(lofd int16, rwtype int16, param string) (err error) {
-	err = NewPipeline(l.Conn).ExecuteSimple(
+	err = l.Executor.ExecuteSimple(
 		bidir.NewLodata(rwtype, lofd, []byte(param)),
 		bidir.NewEof(),
 	)
@@ -213,12 +219,12 @@ func (l *LargeData) writeLo(lofd int16, rwtype int16, param string) (err error) 
 }
 
 func (l *LargeData) readLo(lofd int16, rwtype int16, dlen int32) (data []byte, err error) {
-	resp, err := NewPipeline(l.Conn).Execute(
+	resp, err := l.Executor.Execute(
 		bidir.NewLodataByCn(rwtype, lofd, dlen),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		err = util.Wrap("read_lo", util.KindProtocol, "failed to execute read_lo", err)
 		return
 	}
 	for _, response := range resp {
@@ -241,7 +247,7 @@ func (l *LargeData) closeLo(lofd int16, handerID uint32) (err error) {
 			},
 		},
 	}
-	err = NewPipeline(l.Conn).ExecuteSimple(
+	err = l.Executor.ExecuteSimple(
 		cs.NewExfproutineMsg(handerID, closeBindNum, false),
 		cs.NewBindMsg([]any{lofd}, idesc, nil),
 		bidir.NewEof(),

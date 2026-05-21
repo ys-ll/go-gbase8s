@@ -12,15 +12,28 @@ import (
 )
 
 type Query struct {
-	Conn util.Transport
+	Executor    PipeExecutor
+	LargeWriter func(string) ([]byte, error)
 }
+
+func NewQuery(conn util.Transport, writer func(string) ([]byte, error)) *Query {
+	return &Query{
+		Executor:    NewPipeline(conn),
+		LargeWriter: writer,
+	}
+}
+
+//	exec := NewQuery(conn, func(str string) ([]byte, error) {
+//		return NewLargeData(conn).HandleWriteData(str)
+//	})
+//
 
 // describe + eof
 func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any) (desc *protocol.DescResponse, err error) {
 	cbackFunc := func(str string) ([]byte, error) {
-		return (&LargeData{Conn: q.Conn}).HandleWriteData(str)
+		return q.LargeWriter(str)
 	}
-	resp, err := NewPipeline(q.Conn).Execute(
+	resp, err := q.Executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
 		cs.NewBindMsg(args, idesc, cbackFunc),

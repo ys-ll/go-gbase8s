@@ -4,7 +4,7 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package gbase8s
+package gbase8s_test
 
 import (
 	"context"
@@ -17,16 +17,13 @@ import (
 var testDB *sql.DB
 
 func TestMain(m *testing.M) {
-	dsn := os.Getenv("GBASE_DSN")
-	// dsn = "gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true"
-	dsn = "gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true"
-	if dsn == "" {
+	if testDSN == "" {
 		println("skip integration test: GBASE_DSN not set")
 		os.Exit(0)
 	}
 
 	var err error
-	testDB, err = sql.Open("gbase8s", dsn)
+	testDB, err = sql.Open("gbase8s", testDSN)
 	if err != nil {
 		panic(err)
 	}
@@ -71,7 +68,7 @@ func mustQueryRow(ctx context.Context, t *testing.T, query string, dest interfac
 	}
 }
 
-func TestIntegration_Ping(t *testing.T) {
+func TestIntegrationPing(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -80,7 +77,7 @@ func TestIntegration_Ping(t *testing.T) {
 	}
 }
 
-func TestIntegration_Exec(t *testing.T) {
+func TestIntegrationExec(t *testing.T) {
 	_, err := testDB.Exec(`
 		CREATE TABLE IF NOT EXISTS test_go_driver (
 			id SERIAL PRIMARY KEY,
@@ -93,7 +90,7 @@ func TestIntegration_Exec(t *testing.T) {
 
 	res, err := testDB.Exec(`INSERT INTO test_go_driver(name) VALUES(?)`, "hello")
 	if err != nil {
-		t.Fatalf("insert failed: %v", err)
+		t.Fatalf("insert exec failed: %v", err)
 	}
 
 	affected, err := res.RowsAffected()
@@ -106,7 +103,7 @@ func TestIntegration_Exec(t *testing.T) {
 	}
 }
 
-func TestIntegration_Query(t *testing.T) {
+func TestIntegrationQuery(t *testing.T) {
 	rows, err := testDB.Query(`SELECT id, name FROM test_go_driver LIMIT 1`)
 	if err != nil {
 		t.Fatalf("query failed: %v", err)
@@ -129,7 +126,7 @@ func TestIntegration_Query(t *testing.T) {
 	}
 }
 
-func TestIntegration_Prepare(t *testing.T) {
+func TestIntegrationPrepare(t *testing.T) {
 	stmt, err := testDB.Prepare(`INSERT INTO test_go_driver(name) VALUES(?)`)
 	if err != nil {
 		t.Fatalf("prepare failed: %v", err)
@@ -142,7 +139,7 @@ func TestIntegration_Prepare(t *testing.T) {
 	}
 }
 
-func TestIntegration_Transaction(t *testing.T) {
+func TestIntegrationTransaction(t *testing.T) {
 	tx, err := testDB.Begin()
 	if err != nil {
 		t.Fatalf("begin tx failed: %v", err)
@@ -151,7 +148,7 @@ func TestIntegration_Transaction(t *testing.T) {
 	_, err = tx.Exec(`INSERT INTO test_go_driver(name) VALUES(?)`, "tx_test")
 	if err != nil {
 		_ = tx.Rollback()
-		t.Fatalf("insert failed: %v", err)
+		t.Fatalf("insert tx failed: %v", err)
 	}
 
 	err = tx.Commit()
@@ -160,22 +157,22 @@ func TestIntegration_Transaction(t *testing.T) {
 	}
 }
 
-func TestIntegration_TransactionRollback(t *testing.T) {
+func TestIntegrationTransactionRollback(t *testing.T) {
 	tx, err := testDB.Begin()
 	if err != nil {
-		t.Fatalf("begin tx failed: %v", err)
+		t.Fatalf("begin failed: %v", err)
 	}
 
 	_, err = tx.Exec(`INSERT INTO test_go_driver(name) VALUES(?)`, "rollback_test")
 	if err != nil {
 		_ = tx.Rollback()
-		t.Fatalf("insert failed: %v", err)
+		t.Fatalf("insert tx failed: %v", err)
 	}
 
 	_ = tx.Rollback()
 }
 
-func TestIntegration_Concurrent(t *testing.T) {
+func TestIntegrationConcurrent(t *testing.T) {
 	n := 10
 	errCh := make(chan error, n)
 
@@ -196,7 +193,7 @@ func TestIntegration_Concurrent(t *testing.T) {
 	}
 }
 
-func TestIntegration_Error(t *testing.T) {
+func TestIntegrationError(t *testing.T) {
 	_, err := testDB.Exec(`
 		CREATE TABLE IF NOT EXISTS test_go_driver (
 			id SERIAL PRIMARY KEY AUTO_INCREMENT,
@@ -208,7 +205,7 @@ func TestIntegration_Error(t *testing.T) {
 	}
 }
 
-func TestIntegration_Cleanup(t *testing.T) {
+func TestIntegrationCleanup(t *testing.T) {
 	_, err := testDB.Exec(`DROP TABLE test_go_driver`)
 	if err != nil {
 		t.Fatalf("drop table failed: %v", err)

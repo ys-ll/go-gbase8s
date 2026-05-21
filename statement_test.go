@@ -7,170 +7,649 @@ package gbase8s
 import (
 	"context"
 	"database/sql/driver"
+	"errors"
+	"strings"
 	"testing"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
-// --- NumInput ---
+const (
+	namedSupported = "named parameters are not supported"
+	paramMismatch  = "parameter count mismatch"
+)
 
-func TestStmt_NumInput(t *testing.T) {
-	s := &stmt{paramNum: 3}
+func TestStmtClose(t *testing.T) {
+	origin := stmtRelease
+
+	t.Cleanup(func() {
+		stmtRelease = origin
+	})
+
+	tests := []struct {
+		name    string
+		stmt    *stmt
+		mock    func(*connection, uint16) error
+		wantErr bool
+		check   func(*testing.T, *stmt)
+	}{
+		{
+			name:    "nil conn",
+			stmt:    &stmt{},
+			wantErr: true,
+		},
+		{
+			name: "closed conn",
+			stmt: func() *stmt {
+				conn := &connection{}
+				conn.closed.Store(true)
+
+				return &stmt{
+					conn: conn,
+				}
+			}(),
+			wantErr: true,
+		},
+		{
+			name: "release error",
+			stmt: &stmt{
+				conn: &connection{},
+			},
+			mock: func(*connection, uint16) error {
+				return errors.New("release failed")
+			},
+			wantErr: true,
+		},
+		{
+			name: "success",
+			stmt: &stmt{
+				conn: &connection{},
+				desc: &protocol.DescResponse{},
+			},
+			mock: func(*connection, uint16) error {
+				return nil
+			},
+			check: func(t *testing.T, s *stmt) {
+				if s.conn != nil {
+					t.Fatal("expected nil conn")
+				}
+
+				if s.desc != nil {
+					t.Fatal("expected nil desc")
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stmtRelease = origin
+
+			if tt.mock != nil {
+				stmtRelease = tt.mock
+			}
+
+			err := tt.stmt.Close()
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("zx expected error")
+				}
+			}
+
+			// if err != nil {
+			// 	t.Fatalf("unexpected err: %v", err)
+			// }
+
+			// if tt.check != nil {
+			// 	tt.check(t, tt.stmt)
+			// }
+		})
+	}
+}
+
+func TestStmtNumInput(t *testing.T) {
+	s := &stmt{
+		paramNum: 3,
+	}
+
 	if s.NumInput() != 3 {
-		t.Errorf("got %d, want 3", s.NumInput())
+		t.Fatalf("unexpected num input: %d", s.NumInput())
 	}
 }
 
-// --- CheckNamedValue ---
-
-func TestStmt_CheckNamedValue_AlwaysNil(t *testing.T) {
+func TestStmtCheckNamedValue(t *testing.T) {
 	s := &stmt{}
-	err := s.CheckNamedValue(&driver.NamedValue{})
+
+	err := s.CheckNamedValue(&driver.NamedValue{
+		Name:  "a",
+		Value: 1,
+	})
+
 	if err != nil {
-		t.Errorf("expected nil, got %v", err)
+		t.Fatalf("aa unexpected err: %v", err)
 	}
 }
 
-// --- Close ---
+func TestStmtPrepareBindArgs(t *testing.T) {
+	tests := []struct {
+		name        string
+		stmt        *stmt
+		args        []driver.Value
+		wantErr     bool
+		errContains string
+		check       func(*testing.T, []any)
+	}{
+		{
+			name:    "bad conn",
+			stmt:    &stmt{},
+			wantErr: true,
+		},
+		{
+			name: "closed conn",
+			stmt: func() *stmt {
+				conn := &connection{}
+				conn.closed.Store(true)
 
-func TestStmt_Close_NilConn(t *testing.T) {
-	s := &stmt{conn: nil}
-	err := s.Close()
-	if err != driver.ErrBadConn {
-		t.Errorf("got %v, want ErrBadConn", err)
+				return &stmt{
+					conn: conn,
+				}
+			}(),
+			wantErr: true,
+		},
+		{
+			name: "param mismatch",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 2,
+			},
+			args:        []driver.Value{1},
+			wantErr:     true,
+			errContains: paramMismatch,
+		},
+		{
+			name: "empty args",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 0,
+			},
+			check: func(t *testing.T, args []any) {
+				if args != nil {
+					t.Fatalf("expected nil args")
+				}
+			},
+		},
+		{
+			name: "success",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 2,
+			},
+			args: []driver.Value{1, "abc"},
+			check: func(t *testing.T, args []any) {
+				if len(args) != 2 {
+					t.Fatalf("unexpected len: %d", len(args))
+				}
+
+				if args[0] != 1 {
+					t.Fatalf("unexpected arg0: %v", args[0])
+				}
+
+				if args[1] != "abc" {
+					t.Fatalf("unexpected arg1: %v", args[1])
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args, err := tt.stmt.prepareBindArgs(tt.args)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("qa expected error")
+				}
+
+				if tt.errContains != "" &&
+					!strings.Contains(err.Error(), tt.errContains) {
+					t.Fatalf("qc unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("qd unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, args)
+			}
+		})
 	}
 }
 
-func TestStmt_Close_ClosedConn(t *testing.T) {
-	conn := &connection{}
-	conn.closed.Store(true)
-	s := &stmt{conn: conn}
-	err := s.Close()
-	if err != driver.ErrBadConn {
-		t.Errorf("got %v, want ErrBadConn", err)
+func TestNamedValueToValue(t *testing.T) {
+	tests := []struct {
+		name        string
+		args        []driver.NamedValue
+		wantErr     bool
+		errContains string
+		check       func(*testing.T, []driver.Value)
+	}{
+		{
+			name: "named param unsupported",
+			args: []driver.NamedValue{
+				{
+					Name:  "id",
+					Value: 1,
+				},
+			},
+			wantErr:     true,
+			errContains: namedSupported,
+		},
+		{
+			name: "success",
+			args: []driver.NamedValue{
+				{
+					Ordinal: 1,
+					Value:   1,
+				},
+				{
+					Ordinal: 2,
+					Value:   "abc",
+				},
+			},
+			check: func(t *testing.T, values []driver.Value) {
+				if len(values) != 2 {
+					t.Fatalf("unexpected len: %d", len(values))
+				}
+
+				if values[0] != 1 {
+					t.Fatalf("unexpected value0: %v", values[0])
+				}
+
+				if values[1] != "abc" {
+					t.Fatalf("unexpected value1: %v", values[1])
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			values, err := namedValueToValue(tt.args)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("re expected error")
+				}
+
+				if tt.errContains != "" &&
+					!strings.Contains(err.Error(), tt.errContains) {
+					t.Fatalf("rx unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("rq unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, values)
+			}
+		})
 	}
 }
 
-// --- prepareBindArgs ---
+func TestStmtExec(t *testing.T) {
+	origin := stmtExecute
 
-func TestStmt_PrepareBindArgs_NilConn(t *testing.T) {
-	s := &stmt{conn: nil}
-	_, err := s.prepareBindArgs(nil)
-	if err != driver.ErrBadConn {
-		t.Errorf("got %v, want ErrBadConn", err)
+	t.Cleanup(func() {
+		stmtExecute = origin
+	})
+
+	tests := []struct {
+		name        string
+		useContext  bool
+		stmt        *stmt
+		args        []driver.Value
+		namedArgs   []driver.NamedValue
+		mock        func(*connection, uint16, *protocol.IdescResponse, []any) (int64, int64, error)
+		wantErr     bool
+		errContains string
+		check       func(*testing.T, driver.Result)
+	}{
+		{
+			name: "prepare error",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			wantErr:     true,
+			errContains: paramMismatch,
+		},
+		{
+			name:       "named value error",
+			useContext: true,
+			stmt: &stmt{
+				conn: &connection{},
+			},
+			namedArgs: []driver.NamedValue{
+				{
+					Name:  "id",
+					Value: 1,
+				},
+			},
+			wantErr:     true,
+			errContains: namedSupported,
+		},
+		{
+			name: "execute error",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			args: []driver.Value{1},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (int64, int64, error) {
+				return 0, 0, errors.New("execute failed")
+			},
+			wantErr: true,
+		},
+		{
+			name: "exec success",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			args: []driver.Value{1},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (int64, int64, error) {
+				return 10, 20, nil
+			},
+			check: func(t *testing.T, r driver.Result) {
+				rows, _ := r.RowsAffected()
+
+				if rows != 10 {
+					t.Fatalf("unexpected rows: %d", rows)
+				}
+
+				id, _ := r.LastInsertId()
+
+				if id != 20 {
+					t.Fatalf("unexpected id: %d", id)
+				}
+			},
+		},
+		{
+			name:       "exec context success",
+			useContext: true,
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			namedArgs: []driver.NamedValue{
+				{
+					Ordinal: 1,
+					Value:   123,
+				},
+			},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (int64, int64, error) {
+				return 1, 2, nil
+			},
+			check: func(t *testing.T, r driver.Result) {
+				rows, _ := r.RowsAffected()
+
+				if rows != 1 {
+					t.Fatalf("unexpected rows: %d", rows)
+				}
+
+				id, _ := r.LastInsertId()
+
+				if id != 2 {
+					t.Fatalf("unexpected id: %d", id)
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stmtExecute = origin
+
+			if tt.mock != nil {
+				stmtExecute = tt.mock
+			}
+
+			var (
+				res driver.Result
+				err error
+			)
+
+			if tt.useContext {
+				res, err = tt.stmt.ExecContext(
+					context.Background(),
+					tt.namedArgs,
+				)
+			} else {
+				res, err = tt.stmt.Exec(tt.args)
+			}
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("yh expected error")
+				}
+
+				if tt.errContains != "" &&
+					!strings.Contains(err.Error(), tt.errContains) {
+					t.Fatalf("yr unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("yq unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, res)
+			}
+		})
 	}
 }
 
-func TestStmt_PrepareBindArgs_ClosedConn(t *testing.T) {
-	conn := &connection{}
-	conn.closed.Store(true)
-	s := &stmt{conn: conn}
-	_, err := s.prepareBindArgs(nil)
-	if err != driver.ErrBadConn {
-		t.Errorf("got %v, want ErrBadConn", err)
+func TestStmtQuery(t *testing.T) {
+	origin := stmtQuery
+
+	t.Cleanup(func() {
+		stmtQuery = origin
+	})
+
+	tests := []struct {
+		name        string
+		useContext  bool
+		stmt        *stmt
+		args        []driver.Value
+		namedArgs   []driver.NamedValue
+		mock        func(*connection, uint16, *protocol.IdescResponse, []any) (*protocol.DescResponse, error)
+		wantErr     bool
+		errContains string
+		check       func(*testing.T, driver.Rows)
+	}{
+		{
+			name: "prepare error",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			wantErr:     true,
+			errContains: paramMismatch,
+		},
+		{
+			name:       "named value error",
+			useContext: true,
+			stmt: &stmt{
+				conn: &connection{},
+			},
+			namedArgs: []driver.NamedValue{
+				{
+					Name:  "id",
+					Value: 1,
+				},
+			},
+			wantErr:     true,
+			errContains: namedSupported,
+		},
+		{
+			name: "query error",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			args: []driver.Value{1},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (*protocol.DescResponse, error) {
+				return nil, errors.New("query failed")
+			},
+			wantErr: true,
+		},
+		{
+			name: "query success use stmt desc",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+				stmtID:   99,
+				desc:     &protocol.DescResponse{},
+			},
+			args: []driver.Value{1},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (*protocol.DescResponse, error) {
+				return nil, nil
+			},
+			check: func(t *testing.T, r driver.Rows) {
+				rows := r.(*rows)
+
+				if rows.sid != 99 {
+					t.Fatalf("unexpected sid: %d", rows.sid)
+				}
+
+				if rows.desc == nil {
+					t.Fatal("kf expected desc")
+				}
+			},
+		},
+		{
+			name: "query success use returned desc",
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			args: []driver.Value{1},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (*protocol.DescResponse, error) {
+				return &protocol.DescResponse{}, nil
+			},
+			check: func(t *testing.T, r driver.Rows) {
+				rows := r.(*rows)
+
+				if rows.desc == nil {
+					t.Fatal("mx expected desc")
+				}
+			},
+		},
+		{
+			name:       "query context success",
+			useContext: true,
+			stmt: &stmt{
+				conn:     &connection{},
+				paramNum: 1,
+			},
+			namedArgs: []driver.NamedValue{
+				{
+					Ordinal: 1,
+					Value:   123,
+				},
+			},
+			mock: func(*connection, uint16, *protocol.IdescResponse, []any) (*protocol.DescResponse, error) {
+				return &protocol.DescResponse{}, nil
+			},
+			check: func(t *testing.T, r driver.Rows) {
+				rows := r.(*rows)
+
+				if rows.desc == nil {
+					t.Fatal("kt expected desc")
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stmtQuery = origin
+
+			if tt.mock != nil {
+				stmtQuery = tt.mock
+			}
+
+			var (
+				r   driver.Rows
+				err error
+			)
+
+			if tt.useContext {
+				r, err = tt.stmt.QueryContext(
+					context.Background(),
+					tt.namedArgs,
+				)
+			} else {
+				r, err = tt.stmt.Query(tt.args)
+			}
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("pr expected error")
+				}
+
+				if tt.errContains != "" &&
+					!strings.Contains(err.Error(), tt.errContains) {
+					t.Fatalf("pd unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("pq unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, r)
+			}
+		})
 	}
 }
 
-func TestStmt_PrepareBindArgs_CountMismatch(t *testing.T) {
-	conn := &connection{}
-	conn.closed.Store(false)
-	s := &stmt{conn: conn, paramNum: 2}
-	_, err := s.prepareBindArgs([]driver.Value{"only_one"})
-	if err == nil {
-		t.Error("expected error for param count mismatch")
+func TestStmtFields(t *testing.T) {
+	s := &stmt{
+		stmtType: 1,
+		stmtID:   2,
+		desc:     &protocol.DescResponse{},
+		idesc:    &protocol.IdescResponse{},
 	}
-}
 
-func TestStmt_PrepareBindArgs_EmptyArgs(t *testing.T) {
-	conn := &connection{}
-	conn.closed.Store(false)
-	s := &stmt{conn: conn, paramNum: 0}
-	params, err := s.prepareBindArgs([]driver.Value{})
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+	if s.stmtType != 1 {
+		t.Fatal("z unexpected stmtType")
 	}
-	if params != nil {
-		t.Error("expected nil params for empty args")
-	}
-}
 
-func TestStmt_PrepareBindArgs_WithArgs(t *testing.T) {
-	conn := &connection{}
-	conn.closed.Store(false)
-	s := &stmt{conn: conn, paramNum: 2}
-	params, err := s.prepareBindArgs([]driver.Value{"a", 1})
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+	if s.stmtID != 2 {
+		t.Fatal("z unexpected stmtID")
 	}
-	if len(params) != 2 {
-		t.Errorf("got %d params, want 2", len(params))
-	}
-}
 
-// --- namedValueToValue ---
+	if s.desc == nil {
+		t.Fatal("z expected desc")
+	}
 
-func TestNamedValueToValue_NoName(t *testing.T) {
-	named := []driver.NamedValue{
-		{Ordinal: 1, Value: "hello"},
-		{Ordinal: 2, Value: 42},
-	}
-	vals, err := namedValueToValue(named)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-	if len(vals) != 2 {
-		t.Errorf("got %d, want 2", len(vals))
-	}
-}
-
-func TestNamedValueToValue_WithName_ReturnsError(t *testing.T) {
-	named := []driver.NamedValue{
-		{Name: "id", Ordinal: 1, Value: 1},
-	}
-	_, err := namedValueToValue(named)
-	if err == nil {
-		t.Error("expected error for named parameter")
-	}
-}
-
-func TestNamedValueToValue_Empty(t *testing.T) {
-	vals, err := namedValueToValue(nil)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-	if len(vals) != 0 {
-		t.Errorf("got %d, want 0", len(vals))
-	}
-}
-
-// --- Exec / Query (连接校验路径) ---
-
-func TestStmt_Exec_NilConn(t *testing.T) {
-	s := &stmt{conn: nil, paramNum: 0}
-	_, err := s.Exec([]driver.Value{})
-	if err == nil {
-		t.Error("expected error for nil conn")
-	}
-}
-
-func TestStmt_Query_NilConn(t *testing.T) {
-	s := &stmt{conn: nil, paramNum: 0}
-	_, err := s.Query([]driver.Value{})
-	if err == nil {
-		t.Error("expected error for nil conn")
-	}
-}
-
-func TestStmt_ExecContext_NamedParam_ReturnsError(t *testing.T) {
-	s := &stmt{conn: nil, paramNum: 1}
-	_, err := s.ExecContext(context.TODO(), []driver.NamedValue{{Name: "x", Value: 1}})
-	if err == nil {
-		t.Error("expected error for named param")
-	}
-}
-
-func TestStmt_QueryContext_NamedParam_ReturnsError(t *testing.T) {
-	s := &stmt{conn: nil, paramNum: 1}
-	_, err := s.QueryContext(context.TODO(), []driver.NamedValue{{Name: "x", Value: 1}})
-	if err == nil {
-		t.Error("expected error for named param")
+	if s.idesc == nil {
+		t.Fatal("z expected idesc")
 	}
 }

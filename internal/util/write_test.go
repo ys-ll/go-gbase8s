@@ -10,395 +10,428 @@ import (
 	"testing"
 )
 
-// --- WriteUShort ---
-
+// ========== WriteUShort ==========
 func TestWriteUShort(t *testing.T) {
-	buf := &bytes.Buffer{}
-	if err := WriteUShort(buf, 0x1234); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name string
+		v    uint16
+		want []byte
+	}{
+		{"正常值", 0x1234, []byte{0x12, 0x34}},
+		{"最小值", 0, []byte{0x00, 0x00}},
+		{"最大值", 0xFFFF, []byte{0xFF, 0xFF}},
 	}
-	got := binary.BigEndian.Uint16(buf.Bytes())
-	if got != 0x1234 {
-		t.Errorf("got 0x%X, want 0x1234", got)
-	}
-}
-
-func TestWriteUShort_Zero(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteUShort(buf, 0)
-	if binary.BigEndian.Uint16(buf.Bytes()) != 0 {
-		t.Error("expected 0")
-	}
-}
-
-func TestWriteUShort_Max(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteUShort(buf, 0xFFFF)
-	if binary.BigEndian.Uint16(buf.Bytes()) != 0xFFFF {
-		t.Error("expected 0xFFFF")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteUShort(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:us got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-// --- WriteUInt ---
-
+// ========== WriteUInt ==========
 func TestWriteUInt(t *testing.T) {
-	buf := &bytes.Buffer{}
-	if err := WriteUInt(buf, 0x12345678); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name string
+		v    uint32
+		want []byte
+	}{
+		{"正常值", 0x12345678, []byte{0x12, 0x34, 0x56, 0x78}},
+		{"最小值", 0, []byte{0x00, 0x00, 0x00, 0x00}},
+		{"最大值", 0xFFFFFFFF, []byte{0xFF, 0xFF, 0xFF, 0xFF}},
 	}
-	if binary.BigEndian.Uint32(buf.Bytes()) != 0x12345678 {
-		t.Errorf("got 0x%X", binary.BigEndian.Uint32(buf.Bytes()))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteUInt(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:uint got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteUInt_Zero(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteUInt(buf, 0)
-	if binary.BigEndian.Uint32(buf.Bytes()) != 0 {
-		t.Error("expected 0")
-	}
-}
-
-// --- WriteULong ---
-
+// ========== WriteULong ==========
 func TestWriteULong(t *testing.T) {
-	buf := &bytes.Buffer{}
-	if err := WriteULong(buf, 0xDEADBEEFCAFEBABE); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name string
+		v    uint64
+		want []byte
+	}{
+		{"正常值", 0x1234567890ABCDEF, []byte{0x12, 0x34, 0x56, 0x78, 0x90, 0xAB, 0xCD, 0xEF}},
+		{"最小值", 0, []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+		{"最大值", 0xFFFFFFFFFFFFFFFF, []byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
 	}
-	if binary.BigEndian.Uint64(buf.Bytes()) != 0xDEADBEEFCAFEBABE {
-		t.Error("value mismatch")
-	}
-}
-
-func TestWriteULong_Zero(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteULong(buf, 0)
-	if binary.BigEndian.Uint64(buf.Bytes()) != 0 {
-		t.Error("expected 0")
-	}
-}
-
-// --- WriteShort ---
-
-func TestWriteShort_Positive(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteShort(buf, 100)
-	got := int16(binary.BigEndian.Uint16(buf.Bytes()))
-	if got != 100 {
-		t.Errorf("got %d, want 100", got)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteULong(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:ul got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteShort_Negative(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteShort(buf, -1)
-	got := int16(binary.BigEndian.Uint16(buf.Bytes()))
-	if got != -1 {
-		t.Errorf("got %d, want -1", got)
+// ========== WriteShort ==========
+func TestWriteShort(t *testing.T) {
+	tests := []struct {
+		name string
+		v    int16
+		want []byte
+	}{
+		{"正数", 0x1234, []byte{0x12, 0x34}},
+		{"零", 0, []byte{0x00, 0x00}},
+		{"负数", -1, []byte{0xFF, 0xFF}},
+		{"最小负数", -32768, []byte{0x80, 0x00}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteShort(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:sh got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteShort_Zero(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteShort(buf, 0)
-	if int16(binary.BigEndian.Uint16(buf.Bytes())) != 0 {
-		t.Error("expected 0")
+// ========== WriteInt ==========
+func TestWriteInt(t *testing.T) {
+	tests := []struct {
+		name string
+		v    int32
+		want []byte
+	}{
+		{"正数", 0x12345678, []byte{0x12, 0x34, 0x56, 0x78}},
+		{"零", 0, []byte{0x00, 0x00, 0x00, 0x00}},
+		{"负数", -1, []byte{0xFF, 0xFF, 0xFF, 0xFF}},
+		{"最小负数", -2147483648, []byte{0x80, 0x00, 0x00, 0x00}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteInt(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:int got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-// --- WriteInt ---
-
-func TestWriteInt_Positive(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteInt(buf, 123456)
-	got := int32(binary.BigEndian.Uint32(buf.Bytes()))
-	if got != 123456 {
-		t.Errorf("got %d, want 123456", got)
+// ========== WriteLong ==========
+func TestWriteLong(t *testing.T) {
+	tests := []struct {
+		name string
+		v    int64
+		want []byte
+	}{
+		{"正数", 0x1234567890ABCDEF, []byte{0x12, 0x34, 0x56, 0x78, 0x90, 0xAB, 0xCD, 0xEF}},
+		{"零", 0, []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+		{"负数", -1, []byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteLong(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:wl got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteInt_Negative(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteInt(buf, -99)
-	got := int32(binary.BigEndian.Uint32(buf.Bytes()))
-	if got != -99 {
-		t.Errorf("got %d, want -99", got)
+// ========== WriteInt64AsGbInt8 ==========
+func TestWriteInt64AsGbInt8(t *testing.T) {
+	tests := []struct {
+		name  string
+		value int64
+		want  []byte
+	}{
+		{
+			name:  "零值",
+			value: 0,
+			want:  assembleGbInt8(1, 0, 0), // sign=1, 不区分正负
+		},
+		{
+			name:  "正数_小值",
+			value: 42,
+			want:  assembleGbInt8(1, 42, 0),
+		},
+		{
+			name:  "正数_超过32位",
+			value: 0x1234567890,
+			want:  assembleGbInt8(1, 0x34567890, 0x12),
+		},
+		{
+			name:  "负数_小值",
+			value: -42,
+			want:  assembleGbInt8(-1, 42, 0),
+		},
+		{
+			name:  "负数_超过32位",
+			value: -0x1234567890,
+			want:  assembleGbInt8(-1, 0x34567890, 0x12),
+		},
+		{
+			name:  "最大值",
+			value: 0x7FFFFFFFFFFFFFFF,
+			want:  assembleGbInt8(1, 0xFFFFFFFF, 0x7FFFFFFF),
+		},
+		{
+			name:  "最小值",
+			value: -0x8000000000000000,
+			want:  assembleGbInt8(-1, 0x00000000, 0x80000000),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteInt64AsGbInt8(buf, tc.value); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:int8 \n got:  %x\n want: %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-// --- WriteLong ---
-
-func TestWriteLong_Positive(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteLong(buf, 9876543210)
-	got := int64(binary.BigEndian.Uint64(buf.Bytes()))
-	if got != 9876543210 {
-		t.Errorf("got %d", got)
-	}
+// assembleGbInt8 辅助构造期望的 GbInt8 字节序列: sign(2B) + data0(4B) + data1(4B)
+func assembleGbInt8(sign int16, data0, data1 uint32) []byte {
+	buf := new(bytes.Buffer)
+	binary.Write(buf, binary.BigEndian, sign)
+	binary.Write(buf, binary.BigEndian, data0)
+	binary.Write(buf, binary.BigEndian, data1)
+	return buf.Bytes()
 }
 
-func TestWriteLong_Negative(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteLong(buf, -1)
-	got := int64(binary.BigEndian.Uint64(buf.Bytes()))
-	if got != -1 {
-		t.Errorf("got %d, want -1", got)
-	}
-}
-
-// --- WriteInt64AsGbInt8 ---
-
-func readGbInt8(buf *bytes.Buffer) (sign int16, lo, hi uint32) {
-	sign = int16(binary.BigEndian.Uint16(buf.Next(2)))
-	lo = binary.BigEndian.Uint32(buf.Next(4))
-	hi = binary.BigEndian.Uint32(buf.Next(4))
-	return
-}
-
-func TestWriteInt64AsGbInt8_Zero(t *testing.T) {
-	buf := &bytes.Buffer{}
-	if err := WriteInt64AsGbInt8(buf, 0); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	sign, lo, hi := readGbInt8(buf)
-	if sign != 1 || lo != 0 || hi != 0 {
-		t.Errorf("sign=%d lo=%d hi=%d", sign, lo, hi)
-	}
-}
-
-func TestWriteInt64AsGbInt8_Positive(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteInt64AsGbInt8(buf, 1)
-	sign, lo, hi := readGbInt8(buf)
-	if sign != 1 || lo != 1 || hi != 0 {
-		t.Errorf("sign=%d lo=%d hi=%d", sign, lo, hi)
-	}
-}
-
-func TestWriteInt64AsGbInt8_Negative(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteInt64AsGbInt8(buf, -1)
-	sign, lo, hi := readGbInt8(buf)
-	if sign != -1 || lo != 1 || hi != 0 {
-		t.Errorf("sign=%d lo=%d hi=%d", sign, lo, hi)
-	}
-}
-
-func TestWriteInt64AsGbInt8_LargePositive(t *testing.T) {
-	// 值超过 uint32 范围，高位非 0
-	val := int64(0x1_0000_0001)
-	buf := &bytes.Buffer{}
-	_ = WriteInt64AsGbInt8(buf, val)
-	sign, lo, hi := readGbInt8(buf)
-	if sign != 1 || lo != 1 || hi != 1 {
-		t.Errorf("sign=%d lo=%d hi=%d", sign, lo, hi)
-	}
-}
-
-func TestWriteInt64AsGbInt8_LargeNegative(t *testing.T) {
-	val := int64(-0x1_0000_0001)
-	buf := &bytes.Buffer{}
-	_ = WriteInt64AsGbInt8(buf, val)
-	sign, lo, hi := readGbInt8(buf)
-	if sign != -1 || lo != 1 || hi != 1 {
-		t.Errorf("sign=%d lo=%d hi=%d", sign, lo, hi)
-	}
-}
-
-func TestWriteInt64AsGbInt8_Size(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteInt64AsGbInt8(buf, 42)
-	if buf.Len() != 10 { // 2(sign) + 4(lo) + 4(hi)
-		t.Errorf("expected 10 bytes, got %d", buf.Len())
-	}
-}
-
-// --- WriteByte ---
-
+// ========== WriteByte ==========
 func TestWriteByte(t *testing.T) {
-	buf := &bytes.Buffer{}
-	if err := WriteByte(buf, 0xAB); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name string
+		v    byte
+		want []byte
+	}{
+		{"正常值", 0xAB, []byte{0xAB}},
+		{"零", 0x00, []byte{0x00}},
+		{"最大值", 0xFF, []byte{0xFF}},
 	}
-	if buf.Bytes()[0] != 0xAB {
-		t.Errorf("got 0x%X, want 0xAB", buf.Bytes()[0])
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteByte(buf, tc.v); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:wb got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-// --- WriteBytes ---
-
+// ========== WriteBytes ==========
 func TestWriteBytes(t *testing.T) {
-	buf := &bytes.Buffer{}
-	data := []byte{1, 2, 3}
-	n, err := WriteBytes(buf, data)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name string
+		v    []byte
+		want []byte
+	}{
+		{"正常数据", []byte{0x01, 0x02, 0x03}, []byte{0x01, 0x02, 0x03}},
+		{"空数据", []byte{}, []byte{}},
+		{"nil数据", nil, []byte{}},
 	}
-	if n != 3 || !bytes.Equal(buf.Bytes(), data) {
-		t.Errorf("got %v n=%d", buf.Bytes(), n)
-	}
-}
-
-func TestWriteBytes_Empty(t *testing.T) {
-	buf := &bytes.Buffer{}
-	n, err := WriteBytes(buf, []byte{})
-	if err != nil || n != 0 {
-		t.Errorf("got n=%d err=%v", n, err)
-	}
-}
-
-// --- WriteFixedStr ---
-
-func TestWriteFixedStr_Shorter(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteFixedStr(buf, "hi", 5)
-	b := buf.Bytes()
-	if len(b) != 5 {
-		t.Errorf("got len=%d, want 5", len(b))
-	}
-	if b[0] != 'h' || b[1] != 'i' || b[2] != 0 {
-		t.Errorf("unexpected content: %v", b)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			n, err := WriteBytes(buf, tc.v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n != len(tc.v) {
+				t.Errorf("n = %d, want %d", n, len(tc.v))
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:by got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteFixedStr_Exact(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteFixedStr(buf, "hello", 5)
-	if buf.String() != "hello" {
-		t.Errorf("got %q", buf.String())
+// ========== WriteFixedStr ==========
+func TestWriteFixedStr(t *testing.T) {
+	tests := []struct {
+		name     string
+		s        string
+		fixedLen int
+		want     []byte
+	}{
+		{"字符串小于定长", "hi", 5, []byte{'h', 'i', 0x00, 0x00, 0x00}},
+		{"字符串等于定长", "hello", 5, []byte{'h', 'e', 'l', 'l', 'o'}},
+		{"空字符串", "", 3, []byte{0x00, 0x00, 0x00}},
+		{"定长为0", "abc", 0, []byte{}},
+		{"字符串大于定长_截断", "abcdef", 3, []byte{'a', 'b', 'c'}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteFixedStr(buf, tc.s, tc.fixedLen); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:fx got %x, want %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWriteFixedStr_Empty(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteFixedStr(buf, "", 4)
-	if buf.Len() != 4 {
-		t.Errorf("got len=%d, want 4", buf.Len())
+// ========== WriteCLenStyleStr ==========
+func TestWriteCLenStyleStr(t *testing.T) {
+	tests := []struct {
+		name string
+		s    string
+		want []byte
+	}{
+		{
+			name: "正常字符串",
+			s:    "hello",
+			want: assembleCLenStyleStr("hello"),
+		},
+		{
+			name: "空字符串",
+			s:    "",
+			want: assembleCLenStyleStr(""),
+		},
+		{
+			name: "单字符",
+			s:    "a",
+			want: assembleCLenStyleStr("a"),
+		},
 	}
-	for _, b := range buf.Bytes() {
-		if b != 0 {
-			t.Error("expected all zero bytes")
-		}
-	}
-}
-
-// --- WriteCLenStyleStr ---
-
-func TestWriteCLenStyleStr_Normal(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteCLenStyleStr(buf, "ab")
-	// 期望: 2字节长度(3=len("ab")+null) + "ab\x00"
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint16(b[:2])
-	if length != 3 {
-		t.Errorf("length = %d, want 3", length)
-	}
-	if string(b[2:4]) != "ab" || b[4] != 0x00 {
-		t.Errorf("content mismatch: %v", b[2:])
-	}
-}
-
-func TestWriteCLenStyleStr_Empty(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WriteCLenStyleStr(buf, "")
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint16(b[:2])
-	if length != 1 { // 只有 null byte
-		t.Errorf("length = %d, want 1", length)
-	}
-	if b[2] != 0x00 {
-		t.Errorf("expected null byte, got 0x%X", b[2])
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WriteCLenStyleStr(buf, tc.s); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:str \n got:  %x\n want: %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-// --- WritePadLenBlkStr (2字节长度前缀) ---
+// assembleCLenStyleStr 构造 C 风格字符串: 2字节长度(含\0) + 数据 + \0
+func assembleCLenStyleStr(s string) []byte {
+	data := append([]byte(s), nullByte)
+	buf := new(bytes.Buffer)
+	binary.Write(buf, binary.BigEndian, uint16(len(data)))
+	buf.Write(data)
+	return buf.Bytes()
+}
 
-func TestWritePadLenBlkStr_Even(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePadLenBlkStr(buf, "abcd") // 4字节，偶数，无补齐
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint16(b[:2])
-	if length != 4 {
-		t.Errorf("length = %d, want 4", length)
+// ========== WritePadLenBlkStr ==========
+func TestWritePadLenBlkStr(t *testing.T) {
+	tests := []struct {
+		name string
+		s    string
+		want []byte
+	}{
+		{
+			name: "偶数长度_无需补齐",
+			s:    "abcd",
+			want: assemblePadLenBlkStr(false, "abcd"),
+		},
+		{
+			name: "奇数长度_补齐",
+			s:    "abc",
+			want: assemblePadLenBlkStr(false, "abc"),
+		},
+		{
+			name: "空字符串",
+			s:    "",
+			want: assemblePadLenBlkStr(false, ""),
+		},
 	}
-	if string(b[2:6]) != "abcd" {
-		t.Errorf("content = %q", string(b[2:]))
-	}
-	if len(b) != 6 {
-		t.Errorf("total len = %d, want 6", len(b))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WritePadLenBlkStr(buf, tc.s); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:blkstr \n got:  %x\n want: %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWritePadLenBlkStr_Odd(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePadLenBlkStr(buf, "abc") // 3字节，奇数，补一个 null
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint16(b[:2])
-	if length != 3 {
-		t.Errorf("length = %d, want 3", length)
+// ========== WritePad4LenBlkStr ==========
+func TestWritePad4LenBlkStr(t *testing.T) {
+	tests := []struct {
+		name string
+		s    string
+		want []byte
+	}{
+		{
+			name: "偶数长度_无需补齐",
+			s:    "abcd",
+			want: assemblePadLenBlkStr(true, "abcd"),
+		},
+		{
+			name: "奇数长度_补齐",
+			s:    "abc",
+			want: assemblePadLenBlkStr(true, "abc"),
+		},
+		{
+			name: "空字符串",
+			s:    "",
+			want: assemblePadLenBlkStr(true, ""),
+		},
 	}
-	if len(b) != 6 { // 2(len) + 3(data) + 1(pad)
-		t.Errorf("total len = %d, want 6", len(b))
-	}
-	if b[5] != 0x00 {
-		t.Errorf("expected null pad byte, got 0x%X", b[5])
-	}
-}
-
-func TestWritePadLenBlkStr_Empty(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePadLenBlkStr(buf, "")
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint16(b[:2])
-	if length != 0 {
-		t.Errorf("length = %d, want 0", length)
-	}
-	if len(b) != 2 {
-		t.Errorf("total len = %d, want 2", len(b))
-	}
-}
-
-// --- WritePad4LenBlkStr (4字节长度前缀) ---
-
-func TestWritePad4LenBlkStr_Even(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePad4LenBlkStr(buf, "abcd")
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint32(b[:4])
-	if length != 4 {
-		t.Errorf("length = %d, want 4", length)
-	}
-	if string(b[4:8]) != "abcd" {
-		t.Errorf("content = %q", string(b[4:]))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			if err := WritePad4LenBlkStr(buf, tc.s); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), tc.want) {
+				t.Errorf("case:pad4blkstr \n got:  %x\n want: %x", buf.Bytes(), tc.want)
+			}
+		})
 	}
 }
 
-func TestWritePad4LenBlkStr_Odd(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePad4LenBlkStr(buf, "abc")
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint32(b[:4])
-	if length != 3 {
-		t.Errorf("length = %d, want 3", length)
+// assemblePadLenBlkStr 构造补齐字符串:
+// isBig=true  → 4字节长度 + 数据(奇数补\0)
+// isBig=false → 2字节长度 + 数据(奇数补\0)
+func assemblePadLenBlkStr(isBig bool, s string) []byte {
+	data := []byte(s)
+	originLen := len(data)
+	if originLen%2 == 1 {
+		data = append(data, nullByte)
 	}
-	if len(b) != 8 { // 4(len) + 3(data) + 1(pad)
-		t.Errorf("total len = %d, want 8", len(b))
+	buf := new(bytes.Buffer)
+	if isBig {
+		binary.Write(buf, binary.BigEndian, uint32(originLen))
+	} else {
+		binary.Write(buf, binary.BigEndian, uint16(originLen))
 	}
-	if b[7] != 0x00 {
-		t.Errorf("expected null pad, got 0x%X", b[7])
-	}
-}
-
-func TestWritePad4LenBlkStr_Empty(t *testing.T) {
-	buf := &bytes.Buffer{}
-	_ = WritePad4LenBlkStr(buf, "")
-	b := buf.Bytes()
-	length := binary.BigEndian.Uint32(b[:4])
-	if length != 0 {
-		t.Errorf("length = %d, want 0", length)
-	}
-	if len(b) != 4 {
-		t.Errorf("total len = %d, want 4", len(b))
-	}
+	buf.Write(data)
+	return buf.Bytes()
 }

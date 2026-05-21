@@ -36,7 +36,7 @@ type tBlob struct {
 	TbReserved3 int32 // stlong - 4 bytes
 	TbReserved4 int32 // stlong - 4 bytes
 	TbReserved5 int32 // stlong - 4 bytes
-	// 总计: 8 + 40 + 4 + 20 = 72 bytes (需要调整到64)
+	// 总计: 8 + 32 + 4 + 20 = 64 bytes
 }
 
 // Serialize 顺序序列化

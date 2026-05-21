@@ -13,14 +13,25 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
+type StmtInputHandler interface {
+	Handle(stmtID uint16) (*protocol.IdescResponse, error)
+}
 type Prepare struct {
-	Conn util.Transport
+	Executor  PipeExecutor
+	StmtInput StmtInputHandler
+}
+
+func NewPrepare(conn util.Transport) *Prepare {
+	return &Prepare{
+		Executor:  NewPipeline(conn),
+		StmtInput: NewStmtInput(conn),
+	}
 }
 
 // describe + insert done + done + cost + eof
 func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protocol.IdescResponse, err error) {
 	bnum := countSQLPlaceholders(sql)
-	resp, err := NewPipeline(p.Conn).Execute(
+	resp, err := p.Executor.Execute(
 		cs.NewPrepareMsg(bnum, sql),
 		cs.NewNdescribeMsg(),
 		cs.NewWantdoneMsg(),
@@ -46,7 +57,7 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 
 	desc.BindNum = bnum
 	if bnum > 0 {
-		idesc, err = (&StmtInput{Conn: p.Conn}).Handle(desc.StmtID)
+		idesc, err = p.StmtInput.Handle(desc.StmtID)
 		if err != nil {
 			err = util.Wrap("prepare_handle", util.KindProtocol, "get stmt input result response error", err)
 			return

@@ -5,36 +5,12 @@
 package gbase8s
 
 import (
-	"errors"
 	"fmt"
-	"log"
 	"net"
-	"os"
 	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
-
-type Logger interface {
-	Print(v ...any)
-}
-
-// 什么都不做 可生产环境使用
-type NullLogger struct{}
-
-func (n NullLogger) Print(...any) {
-}
-
-var defaultLogger Logger = log.New(os.Stderr, "[gbase8s] ", log.Ldate|log.Ltime)
-
-// 自己设置日志输出 比如json格式 其他信息展示 自主可控
-func SetLogger(logger Logger) error {
-	if logger == nil {
-		return errors.New("logger is nil")
-	}
-	defaultLogger = logger
-	return nil
-}
 
 // + debug conn not log
 type LoggingConn struct {

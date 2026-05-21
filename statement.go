@@ -22,11 +22,39 @@ type stmt struct {
 	paramNum int
 }
 
+var (
+	stmtRelease = func(conn *connection, stmtID uint16) error {
+		return biz.NewRelease(conn).Handle(stmtID)
+	}
+
+	stmtExecute = func(
+		conn *connection,
+		stmtID uint16,
+		idesc *protocol.IdescResponse,
+		params []any,
+	) (int64, int64, error) {
+		return biz.NewExecute(conn, func(str string) ([]byte, error) {
+			return biz.NewLargeData(conn).HandleWriteData(str)
+		}).Handle(stmtID, idesc, params)
+	}
+
+	stmtQuery = func(
+		conn *connection,
+		stmtID uint16,
+		idesc *protocol.IdescResponse,
+		params []any,
+	) (*protocol.DescResponse, error) {
+		return biz.NewQuery(conn, func(str string) ([]byte, error) {
+			return biz.NewLargeData(conn).HandleWriteData(str)
+		}).Handle(stmtID, idesc, params)
+	}
+)
+
 func (stmt *stmt) Close() error {
 	if stmt.conn == nil || stmt.conn.closed.Load() {
 		return driver.ErrBadConn
 	}
-	if err := (&biz.Release{Conn: stmt.conn}).Handle(stmt.stmtID); err != nil {
+	if err := stmtRelease(stmt.conn, stmt.stmtID); err != nil {
 		return stmt.conn.markBadConn(err)
 	}
 	stmt.conn = nil
@@ -48,7 +76,7 @@ func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
 		return nil, fmt.Errorf("failed to prepare bind arguments: %w", err)
 	}
 
-	affectedRow, insertId, err := (&biz.Execute{Conn: stmt.conn}).Handle(stmt.stmtID, stmt.idesc, parseParams)
+	affectedRow, insertId, err := stmtExecute(stmt.conn, stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}
@@ -73,7 +101,7 @@ func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
 		return nil, fmt.Errorf("failed to prepare bind arguments for query: %w", err)
 	}
 
-	desc, err := (&biz.Query{Conn: stmt.conn}).Handle(stmt.stmtID, stmt.idesc, parseParams)
+	desc, err := stmtQuery(stmt.conn, stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}

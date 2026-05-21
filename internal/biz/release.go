@@ -11,12 +11,18 @@ import (
 )
 
 type Release struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewRelease(conn util.Transport) *Release {
+	return &Release{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // eof
 func (r *Release) Handle(stmtID uint16) error {
-	err := NewPipeline(r.Conn).ExecuteSimple(
+	err := r.Executor.ExecuteSimple(
 		cs.NewIdMsg(stmtID),
 		cs.NewReleaseMsg(),
 		bidir.NewEof(),

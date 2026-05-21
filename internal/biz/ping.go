@@ -12,12 +12,22 @@ import (
 
 const pingMsg = " SELECT 1 FROM systables WHERE tabid = 1;"
 
+type QueryHandler interface {
+	Handle(sql string) ([][]byte, error)
+}
+
 type Ping struct {
-	Conn util.Transport
+	Query QueryHandler
+}
+
+func NewPing(conn util.Transport) *Ping {
+	return &Ping{
+		Query: NewRawQuery(conn),
+	}
 }
 
 func (p *Ping) Handle() error {
-	res, err := (&RawQuery{Conn: p.Conn}).Handle(pingMsg)
+	res, err := p.Query.Handle(pingMsg)
 	if err != nil {
 		return util.Wrap("ping_handle", util.KindProtocol, "ping write failed", err)
 	}

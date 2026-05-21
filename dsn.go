@@ -7,6 +7,7 @@ package gbase8s
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -17,7 +18,7 @@ import (
 
 const (
 	defaultSqlmode = "gbase"
-	defaultPort    = "9086"
+	defaultPort    = "9088"
 )
 
 type Config struct {
@@ -30,7 +31,6 @@ type Config struct {
 	Timeout      time.Duration // Dial timeout
 	ReadTimeout  time.Duration // I/O read timeout
 	WriteTimeout time.Duration // I/O write timeout
-	Logger       Logger
 
 	Sqlmode        string
 	Protocol       string
@@ -45,7 +45,6 @@ type Config struct {
 func NewConfig() *Config {
 	cfg := &Config{
 		Sqlmode:      defaultSqlmode,
-		Logger:       defaultLogger,
 		Params:       make(map[string]string),
 		Timeout:      6 * time.Second,
 		ReadTimeout:  3 * time.Second,
@@ -55,7 +54,7 @@ func NewConfig() *Config {
 	return cfg
 }
 
-func ParseDSN(dsn string) (cfg *Config, err error) {
+func parseDSN(dsn string) (cfg *Config, err error) {
 	if dsn == "" {
 		return nil, fmt.Errorf("DSN string cannot be empty")
 	}
@@ -95,8 +94,8 @@ func ParseDSN(dsn string) (cfg *Config, err error) {
 		}
 		cfg.Addr = net.JoinHostPort(host, port)
 	}
-	if cfg.Addr == "" || cfg.GbasedbtServer == "" {
-		return nil, fmt.Errorf("invalid DSN: missing addr or server")
+	if cfg.Addr == "" {
+		return nil, fmt.Errorf("invalid DSN: missing addr")
 	}
 	return
 }
@@ -157,11 +156,11 @@ func parseParams(cfg *Config, params string) (err error) {
 			if err != nil {
 				return fmt.Errorf("invalid writetimeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
 			}
-		case "glog":
+		case "gbug":
 			var isBool bool
 			cfg.EnableLog, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid glog value: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("invalid gbug value: %s (expected true/false/1/0)", value)
 			}
 		case "lockmodewait":
 			lockdecoded, err := url.QueryUnescape(value)
@@ -193,9 +192,6 @@ func (cfg *Config) Clone() *Config {
 		}
 	}
 
-	if cfg.Logger == nil {
-		cp.Logger = defaultLogger
-	}
 	return &cp
 }
 
@@ -262,23 +258,35 @@ func parseSQLHostFile(filepath string) (sername, protocol, host, port string, er
 	}
 	defer file.Close()
 
-	scanner := bufio.NewScanner(file) // gbaseserver onsoctcp 127.0.0.1 9089
+	return parseSQLHost(file)
+}
+
+func parseSQLHost(r io.Reader) (sername, protocol, host, port string, err error) {
+	scanner := bufio.NewScanner(r)
+
+	// gbaseserver onsoctcp 127.0.0.1 9089
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
+
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+
 		parts := strings.Fields(line)
-		if len(parts) >= 4 { // 先 返回找到的第一个有效的主机和端口，后面可能有group啥的情况
+
+		// 返回找到的第一个有效 host/port
+		if len(parts) >= 4 {
 			return parts[0], parts[1], parts[2], parts[3], nil
 		}
 	}
 
 	err = scanner.Err()
+
 	if err != nil {
 		err = fmt.Errorf("error reading SQLHOST file: %w", err)
 	} else {
 		err = fmt.Errorf("no valid host and port found in SQLHOST file")
 	}
+
 	return
 }

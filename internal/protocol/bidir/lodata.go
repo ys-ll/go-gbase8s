@@ -13,8 +13,6 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-const R_W_BUFSIZ = 32000 // 最大读/写缓冲区大小
-
 type lodata struct {
 	sqType    constants.ProtocolType
 	opType    int16
@@ -32,7 +30,7 @@ func NewLodata(optype, lofd int16, data []byte) *lodata {
 		opType:    optype,
 		lofd:      lofd,
 		totalSize: int32(len(data)),
-		chunkSize: R_W_BUFSIZ,
+		chunkSize: constants.RwBufSize,
 		offset:    0,
 		data:      data,
 	}
@@ -44,30 +42,31 @@ func NewLodataByCn(optype, lofd int16, totalSize int32) *lodata {
 		opType:    optype,
 		lofd:      lofd,
 		totalSize: totalSize,
-		chunkSize: R_W_BUFSIZ,
+		chunkSize: constants.RwBufSize,
 		offset:    0,
 	}
 }
 
 func (l *lodata) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
+	const newConst = "encode_getroutine_type"
 	if err := util.WriteUShort(&buf, uint16(l.sqType)); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol sqtype", err)
 	}
 	if err := util.WriteShort(&buf, l.opType); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol optype", err)
 	}
 	if err := util.WriteShort(&buf, l.lofd); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol lofd", err)
 	}
 	if err := util.WriteInt(&buf, l.totalSize); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol tsize", err)
 	}
 	if err := util.WriteShort(&buf, l.chunkSize); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol chunkszie", err)
 	}
 	if err := util.WriteInt64AsGbInt8(&buf, l.offset); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol offset", err)
 	}
 	if err := util.WriteShort(&buf, l.whence); err != nil {
 		return nil, util.Wrap("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
@@ -81,8 +80,8 @@ func (l *lodata) EncodeMsg() ([]byte, error) {
 			data := l.data
 			for len(data) > 0 {
 				batchSize := len(data)
-				if batchSize > R_W_BUFSIZ {
-					batchSize = R_W_BUFSIZ
+				if batchSize > constants.RwBufSize {
+					batchSize = constants.RwBufSize
 				}
 				currentBatch := data[:batchSize]
 				if err := util.WriteShort(&buf, int16(len(currentBatch))); err != nil {
@@ -130,7 +129,7 @@ func (l *lodataResponse) DecodeMsg(conn util.Transport) (*protocol.LodataRespons
 	}
 	opType := binary.BigEndian.Uint16(opTypeByte)
 	resp.OpType = opType
-	var totalSize int32 = 0
+	var totalSize int32
 	if opType == constants.LO_WRITE || opType == constants.LO_WRITEWITHSEEK {
 		tsByte, _ := conn.ReadN(4)
 		totalSize = int32(binary.BigEndian.Uint32(tsByte))

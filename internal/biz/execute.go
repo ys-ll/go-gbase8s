@@ -12,16 +12,27 @@ import (
 )
 
 type Execute struct {
-	Conn util.Transport
+	Executor    PipeExecutor
+	LargeWriter func(string) ([]byte, error)
 }
 
+func NewExecute(conn util.Transport, writer func(string) ([]byte, error)) *Execute {
+	return &Execute{
+		Executor:    NewPipeline(conn),
+		LargeWriter: writer,
+	}
+}
+
+//	exec := NewExecute(conn, func(str string) ([]byte, error) {
+//		return NewLargeData(conn).HandleWriteData(str)
+//	})
+//
 // insertdone + xactstat + done + cost + eof
 func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
 	cbackFunc := func(str string) ([]byte, error) {
-		return (&LargeData{Conn: e.Conn}).HandleWriteData(str)
+		return e.LargeWriter(str)
 	}
-
-	resp, err := NewPipeline(e.Conn).Execute(
+	resp, err := e.Executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewBindMsg(args, desc, cbackFunc),
 		cs.NewBBindMsg(args, desc),

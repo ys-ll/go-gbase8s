@@ -16,6 +16,21 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
+// 类型固定长度常量
+const (
+	lvarcharNullLen     = 5
+	lvarcharNullFlagLen = 1
+	lvarcharLenField    = 4
+
+	loNullLen     = 5
+	loNullFlagLen = 1
+	loLenField    = 4
+
+	boolNullLen = 5
+
+	headerLength = 2
+)
+
 func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interFunc LoRWorkFunc, parseTime bool) (newOffset int,
 	val driver.Value, blobHeader []byte, err error) {
 	var sqtype int
@@ -162,27 +177,25 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interF
 		offset += dateLen
 
 	case constants.SQLBOOL:
-		const BOOL_NULL_LEN = 5
-		if len(rawData) < offset+BOOL_NULL_LEN {
+		if len(rawData) < offset+boolNullLen {
 			return offset, nil, nil, util.Newf("parse_bool", util.KindProtocol, "truncated bool length for column %s (need %d bytes, got %d)",
-				field.Name, BOOL_NULL_LEN, len(rawData)-offset)
+				field.Name, boolNullLen, len(rawData)-offset)
 		}
 		if rawData[offset] == constants.BOOL_FIRST_FLAG_NULL {
 			val = nil
-			offset += BOOL_NULL_LEN
+			offset += boolNullLen
 		} else {
-			if len(rawData) < offset+BOOL_NULL_LEN+constants.SIZBOOL {
+			if len(rawData) < offset+boolNullLen+constants.SIZBOOL {
 				return offset, nil, nil, util.Newf("parse_bool", util.KindProtocol,
 					"truncated bool length for column %s (need %d bytes, got %d)",
-					field.Name, BOOL_NULL_LEN+constants.SIZBOOL, len(rawData)-offset)
+					field.Name, boolNullLen+constants.SIZBOOL, len(rawData)-offset)
 			}
-			offset += BOOL_NULL_LEN
+			offset += boolNullLen
 			val = rawData[offset] != 0
 			offset += constants.SIZBOOL
 		}
 
 	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2:
-		const headerLength = 2
 		if len(rawData) < offset+headerLength {
 			return offset, nil, nil, util.Newf("parse_varchar", util.KindProtocol, "truncated varchar length for column %s (need %d bytes, got %d)",
 				field.Name, headerLength, len(rawData)-offset)
@@ -200,20 +213,17 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interF
 		offset += length
 
 	case constants.SQLLVARCHAR:
-		const LVARCHAR_NULL_LEN = 5
-		const LVARCHAR_NULL_FLAG_LEN = 1
-		const LVARCHAR_LEN_FIELD = 4
-		if len(rawData) < offset+LVARCHAR_NULL_LEN {
+		if len(rawData) < offset+lvarcharNullLen {
 			return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol, "truncated lvarchar length for column %s (need %d bytes, got %d)",
-				field.Name, LVARCHAR_NULL_LEN, len(rawData)-offset)
+				field.Name, lvarcharNullLen, len(rawData)-offset)
 		}
 		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
 			val = nil
-			offset += LVARCHAR_NULL_LEN
+			offset += lvarcharNullLen
 		} else { // 有值，继续读取长度
-			offset += LVARCHAR_NULL_FLAG_LEN
-			length := int(binary.BigEndian.Uint32(rawData[offset : offset+LVARCHAR_LEN_FIELD]))
-			offset += LVARCHAR_LEN_FIELD
+			offset += lvarcharNullFlagLen
+			length := int(binary.BigEndian.Uint32(rawData[offset : offset+lvarcharLenField]))
+			offset += lvarcharLenField
 			if len(rawData) < offset+length {
 				return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol,
 					"truncated lvarchar data for column %s (need %d bytes, got %d)",
@@ -254,26 +264,27 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interF
 		offset += constants.SIZTEXT
 
 	case constants.SQLBLOB, constants.SQLCLOB: //blob clob
-		const LO_NULL_LEN = 5
-		const LO_NULL_FLAG_LEN = 1
-		const LO_LEN_FIELD = 4
-		if len(rawData) < offset+LO_NULL_LEN {
-			return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol, "truncated lvarchar length for column %s (need %d bytes, got %d)",
-				field.Name, LO_NULL_LEN, len(rawData)-offset)
+		if len(rawData) < offset+loNullLen {
+			return offset, nil, nil, util.Newf("parse_bclob", util.KindProtocol, "truncated bclob length for column %s (need %d bytes, got %d)",
+				field.Name, loNullLen, len(rawData)-offset)
 		}
 		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
 			val = nil
-			offset += LO_NULL_LEN
+			offset += loNullLen
 		} else { // 有值，继续读取长度
-			offset += LO_NULL_FLAG_LEN
-			length := int(binary.BigEndian.Uint32(rawData[offset : offset+LO_LEN_FIELD]))
-			offset += LO_LEN_FIELD
+			offset += loNullFlagLen
+			length := int(binary.BigEndian.Uint32(rawData[offset : offset+loLenField]))
+			offset += loLenField
 			if len(rawData) < offset+length {
-				return offset, nil, nil, util.Newf("parse_lvarchar", util.KindProtocol,
-					"truncated lvarchar data for column %s (need %d bytes, got %d)",
+				return offset, nil, nil, util.Newf("parse_bclob", util.KindProtocol,
+					"truncated bclob data for column %s (need %d bytes, got %d)",
 					field.Name, length, len(rawData)-offset)
 			}
 			val, err = interFunc(rawData[offset : offset+length])
+			if err != nil {
+				return offset, nil, nil, util.Newf("parse_bclob", util.KindProtocol,
+					"sqlblob/clob error detail  %s ", err)
+			}
 			offset += length
 		}
 	default:

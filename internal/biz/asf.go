@@ -11,18 +11,25 @@ import (
 
 type ASF struct {
 	Conn util.Transport
-	asf.PF
+	PF   asf.PF
+	SL   *asf.SL
+}
+
+func NewASF(conn util.Transport) *ASF {
+	return &ASF{
+		Conn: conn,
+		SL:   &asf.SL{},
+		PF:   asf.PF{},
+	}
 }
 
 func (a *ASF) Handle() error {
-	pf := &a.PF
-	msgPF, err := pf.EncodeReq()
+	msgPF, err := a.PF.EncodeReq()
 	if err != nil {
 		return util.Wrap("asf_handle", util.KindProtocol, "failed to encode PF request", err)
 	}
 
-	sl := &asf.SL{}
-	msgSL := sl.EncodeReq(uint16(len(msgPF)))
+	msgSL := a.SL.EncodeReq(uint16(len(msgPF)))
 
 	msg := append(msgSL, msgPF...)
 	err = a.Conn.WriteMessage(msg)
@@ -30,12 +37,12 @@ func (a *ASF) Handle() error {
 		return util.Wrap("asf_handle", util.KindIO, "failed to write message", err)
 	}
 
-	_, err = sl.DecodeResp(a.Conn)
+	_, err = a.SL.DecodeResp(a.Conn)
 	if err != nil {
 		return util.Wrap("asf_handle", util.KindProtocol, "failed to decode SL response", err)
 	}
 
-	_, err = pf.DecodeResp(a.Conn)
+	_, err = a.PF.DecodeResp(a.Conn)
 	if err != nil {
 		return util.Wrap("asf_handle", util.KindProtocol, "failed to decode PF response", err)
 	}

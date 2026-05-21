@@ -40,12 +40,12 @@ func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineR
 			pv.OwnerName, err = util.ReadLenPrefixedStringBy2(conn)
 			if err != nil {
 				err = util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
-				// return
+				return nil, err
 			}
 			pv.ExtTypeName, err = util.ReadLenPrefixedStringBy2(conn)
 			if err != nil {
 				err = util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
-				// return
+				return nil, err
 			}
 		}
 
@@ -64,9 +64,10 @@ func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineR
 			valByte, _ := conn.ReadN(8)
 			pv.Value = int(binary.BigEndian.Uint64(valByte))
 		case constants.SQLBOOL, constants.SQLLVARCHAR, constants.SQLSENDRECV, constants.SQLUDTVAR, constants.SQLUDTFIXED:
-			pv.Value, err = util.ReadLenPrefixedByteBy4(conn)
+			pv.Value, _ = util.ReadLenPrefixedByteBy4(conn)
 		default:
 			err = util.Newf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", otype)
+			return nil, err
 		}
 		pvs = append(pvs, pv)
 	}

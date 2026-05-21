@@ -65,7 +65,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 	results := make([]interface{}, 0)
 	var errRep error
 	var first bool = true
-	for true {
+	for {
 		var isSkip bool
 		sqTypeBytes, err := p.conn.ReadN(2)
 		if err != nil {

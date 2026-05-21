@@ -1,4 +1,3 @@
-// dsn_test.go
 // Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
 // All Rights Reserved.
 // See LICENSE for full terms.
@@ -6,602 +5,532 @@
 package gbase8s
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-// ────────────────────────────────────────────────────────────────────────────
-// helpers
-// ────────────────────────────────────────────────────────────────────────────
+var (
+	testUser = "demo"
+	testPwd  = "***"
+)
 
-// writeTempSQLHostFile writes content to a temp file and returns its path.
-// The caller is responsible for cleanup (use t.Cleanup).
-func writeTempSQLHostFile(t *testing.T, content string) string {
-	t.Helper()
-	f, err := os.CreateTemp(t.TempDir(), "sqlhosts_*.cfg")
-	if err != nil {
-		t.Fatalf("createTemp: %v", err)
-	}
-	defer f.Close()
-	if _, err := f.WriteString(content); err != nil {
-		t.Fatalf("writeTempFile: %v", err)
-	}
-	return f.Name()
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// NewConfig
-// ────────────────────────────────────────────────────────────────────────────
-
-func TestNewConfig_Defaults(t *testing.T) {
+func TestNewConfig(t *testing.T) {
 	cfg := NewConfig()
 
+	if cfg == nil {
+		t.Fatal("expected config")
+	}
+
 	if cfg.Sqlmode != defaultSqlmode {
-		t.Errorf("Sqlmode: got %q, want %q", cfg.Sqlmode, defaultSqlmode)
+		t.Fatalf("unexpected sqlmode: %s", cfg.Sqlmode)
 	}
-	if cfg.Timeout != 6*time.Second {
-		t.Errorf("Timeout: got %v, want 6s", cfg.Timeout)
-	}
-	if cfg.ReadTimeout != 3*time.Second {
-		t.Errorf("ReadTimeout: got %v, want 3s", cfg.ReadTimeout)
-	}
-	if cfg.WriteTimeout != 3*time.Second {
-		t.Errorf("WriteTimeout: got %v, want 3s", cfg.WriteTimeout)
-	}
-	if !cfg.ParseTime {
-		t.Error("ParseTime: expected true by default")
-	}
+
 	if cfg.Params == nil {
-		t.Error("Params: expected non-nil map")
+		t.Fatal("expected params")
 	}
-	if cfg.Logger == nil {
-		t.Error("Logger: expected non-nil default logger")
+
+	if cfg.Timeout != 6*time.Second {
+		t.Fatalf("unexpected timeout: %v", cfg.Timeout)
+	}
+
+	if cfg.ReadTimeout != 3*time.Second {
+		t.Fatalf("unexpected read timeout: %v", cfg.ReadTimeout)
+	}
+
+	if cfg.WriteTimeout != 3*time.Second {
+		t.Fatalf("unexpected write timeout: %v", cfg.WriteTimeout)
+	}
+
+	if !cfg.ParseTime {
+		t.Fatal("expected parseTime=true")
 	}
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// ParseDSN — error cases
-// ────────────────────────────────────────────────────────────────────────────
+func TestParseDSN(t *testing.T) {
+	dir := t.TempDir()
 
-func TestParseDSN_EmptyString_ReturnsError(t *testing.T) {
-	_, err := ParseDSN("")
-	if err == nil {
-		t.Fatal("expected error for empty DSN, got nil")
-	}
-	if !strings.Contains(err.Error(), "empty") {
-		t.Errorf("error message should mention 'empty', got %q", err.Error())
-	}
-}
+	sqlhostFile := filepath.Join(dir, "sqlhosts")
 
-func TestParseDSN_InvalidParam_ReturnsError(t *testing.T) {
-	cases := []struct {
-		name string
-		dsn  string
+	err := os.WriteFile(
+		sqlhostFile,
+		[]byte("gbaseserver onsoctcp 127.0.0.1 9089\n"),
+		0644,
+	)
+	if err != nil {
+		t.Fatalf("qwa write file failed: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		dsn     string
+		wantErr string
+		check   func(t *testing.T, cfg *Config)
 	}{
-		{"bad parsetime", "gbase8s://u:p@127.0.0.1:9086/db?parsetime=maybe"},
-		{"bad timeout", "gbase8s://u:p@127.0.0.1:9086/db?timeout=notaduration"},
-		{"bad readtimeout", "gbase8s://u:p@127.0.0.1:9086/db?readtimeout=xyz"},
-		{"bad writetimeout", "gbase8s://u:p@127.0.0.1:9086/db?writetimeout=abc"},
-		{"bad glog", "gbase8s://u:p@127.0.0.1:9086/db?glog=yes"},
-		{"bad lockmodewait", "gbase8s://u:p@127.0.0.1:9086/db?lockmodewait=notanint"},
+		{
+			name:    "empty dsn",
+			dsn:     "",
+			wantErr: "DSN string cannot be empty",
+		},
+		{
+			name:    "invalid dsn",
+			dsn:     "://:::",
+			wantErr: "invalid DSN format",
+		},
+		{
+			name:    "missing addr",
+			dsn:     "gbase8s:///testdb",
+			wantErr: "missing addr",
+		},
+		{
+			name: "basic success",
+			dsn:  "gbase8s://dummy:dummy@127.0.0.1:9088/testdb",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.User != "dummy" {
+					t.Fatalf("unexpected user: %s", cfg.User)
+				}
+
+				if cfg.Passwd != "dummy" {
+					t.Fatalf("unexpected passwd: %s", cfg.Passwd)
+				}
+
+				if cfg.DBName != "testdb" {
+					t.Fatalf("unexpected dbname: %s", cfg.DBName)
+				}
+
+				if cfg.Addr != "127.0.0.1:9088" {
+					t.Fatalf("zd unexpected addr: %s", cfg.Addr)
+				}
+			},
+		},
+		{
+			name: "default port",
+			dsn:  "gbase8s://dummy:dummy@127.0.0.1/testdb",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.Addr != "127.0.0.1:"+defaultPort {
+					t.Fatalf("cf unexpected addr: %s", cfg.Addr)
+				}
+			},
+		},
+		{
+			name: "with params",
+			dsn: "gbase8s://dummy:dummy@127.0.0.1/testdb?" +
+				"sqlmode=mysql&" +
+				"parseTime=false&" +
+				"timeout=5s&" +
+				"readTimeout=2s&" +
+				"writeTimeout=1s&" +
+				"gbug=true&" +
+				"lockModeWait=10",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.Sqlmode != "mysql" {
+					t.Fatalf("unexpected sqlmode: %s", cfg.Sqlmode)
+				}
+
+				if cfg.ParseTime {
+					t.Fatal("expected parseTime=false")
+				}
+
+				if cfg.Timeout != 5*time.Second {
+					t.Fatalf("unexpected timeout: %v", cfg.Timeout)
+				}
+
+				if cfg.ReadTimeout != 2*time.Second {
+					t.Fatalf("unexpected read timeout: %v", cfg.ReadTimeout)
+				}
+
+				if cfg.WriteTimeout != 1*time.Second {
+					t.Fatalf("unexpected write timeout: %v", cfg.WriteTimeout)
+				}
+
+				if !cfg.EnableLog {
+					t.Fatal("expected gbug=true")
+				}
+
+				if cfg.LockModeWait != 10 {
+					t.Fatalf("unexpected lockmodewait: %d", cfg.LockModeWait)
+				}
+			},
+		},
+		{
+			name: "sqlhostfile success",
+			dsn:  "gbase8s:///testdb?sqlhostfile=" + sqlhostFile,
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.GbasedbtServer != "gbaseserver" {
+					t.Fatalf("kk unexpected server: %s", cfg.GbasedbtServer)
+				}
+
+				if cfg.Protocol != "onsoctcp" {
+					t.Fatalf("yellow unexpected protocol: %s", cfg.Protocol)
+				}
+
+				if cfg.Addr != "127.0.0.1:9089" {
+					t.Fatalf("oio unexpected addr: %s", cfg.Addr)
+				}
+			},
+		},
+		{
+			name:    "invalid params",
+			dsn:     fmt.Sprintf("gbase8s://%s:%s@127.0.0.1/testdb?parseTime=abc", testUser, testPwd),
+			wantErr: "failed to parse DSN parameters",
+		},
+		{
+			name:    "sqlhostfile parse failed",
+			dsn:     "gbase8s:///testdb?sqlhostfile=notfound",
+			wantErr: "failed to parse SQLHOST file",
+		},
+		{
+			name: "without password",
+			dsn:  "gbase8s://user@127.0.0.1/testdb",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.User != "user" {
+					t.Fatalf("unexpected user: %s", cfg.User)
+				}
+
+				if cfg.Passwd != "" {
+					t.Fatalf("unexpected passwd: %s", cfg.Passwd)
+				}
+			},
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseDSN(tc.dsn)
-			if err == nil {
-				t.Errorf("ParseDSN(%q): expected error, got nil", tc.dsn)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := parseDSN(tt.dsn)
+
+			if tt.wantErr != "" {
+				if err == nil {
+					t.Fatal("po expected error")
+				}
+
+				if !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("op unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ku unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, cfg)
 			}
 		})
 	}
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// ParseDSN — success cases
-// ────────────────────────────────────────────────────────────────────────────
+func TestParseParams(t *testing.T) {
+	tests := []struct {
+		name    string
+		params  string
+		wantErr string
+		check   func(t *testing.T, cfg *Config)
+	}{
+		{
+			name:    "invalid parsetime",
+			params:  "parseTime=abc",
+			wantErr: "invalid parsetime value",
+		},
+		{
+			name:    "invalid timeout",
+			params:  "timeout=abc",
+			wantErr: "invalid timeout value",
+		},
+		{
+			name:    "invalid readtimeout",
+			params:  "readTimeout=abc",
+			wantErr: "invalid readtimeout value",
+		},
+		{
+			name:    "invalid writetimeout",
+			params:  "writeTimeout=abc",
+			wantErr: "invalid writetimeout value",
+		},
+		{
+			name:    "invalid gbug",
+			params:  "gbug=abc",
+			wantErr: "invalid gbug value",
+		},
+		{
+			name:    "invalid lockmodewait",
+			params:  "lockModeWait=abc",
+			wantErr: "invalid lockmodewait value",
+		},
+		{
+			name:   "custom param",
+			params: "myenv=test",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.Params["MYENV"] != "test" {
+					t.Fatalf("unexpected param: %v", cfg.Params)
+				}
+			},
+		},
+		{
+			name:   "ignore invalid kv",
+			params: "abc",
+		},
+		{
+			name:   "protocol",
+			params: "protocol=onsoctcp",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.Protocol != "onsoctcp" {
+					t.Fatalf("green unexpected protocol: %s", cfg.Protocol)
+				}
+			},
+		},
+		{
+			name:   "gbasedbtserver",
+			params: "gbasedbtserver=testserver",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.GbasedbtServer != "testserver" {
+					t.Fatalf("yrt unexpected server: %s", cfg.GbasedbtServer)
+				}
+			},
+		},
+		{
+			name:   "sqlhostfile",
+			params: "sqlhostfile=/tmp/sqlhosts",
+			check: func(t *testing.T, cfg *Config) {
+				if cfg.SqlHostFile != "/tmp/sqlhosts" {
+					t.Fatalf("unexpected sqlhostfile: %s", cfg.SqlHostFile)
+				}
+			},
+		},
+		{
+			name:    "invalid query escape",
+			params:  "sqlmode=%",
+			wantErr: "invalid sqlmode encoding",
+		},
+		{
+			name:    "invalid protocol escape",
+			params:  "protocol=%",
+			wantErr: "invalid protocol encoding",
+		},
+		{
+			name:    "invalid gbasedbtserver escape",
+			params:  "gbasedbtserver=%",
+			wantErr: "invalid gbasedbtserver encoding",
+		},
+		{
+			name:    "invalid sqlhostfile escape",
+			params:  "sqlhostfile=%",
+			wantErr: "invalid sqlhostfile encoding",
+		},
+		{
+			name:    "invalid custom param escape",
+			params:  "abc=%",
+			wantErr: "invalid abc encoding",
+		},
+		{
+			name:    "lockmodewait decode error",
+			params:  "lockModeWait=%",
+			wantErr: "invalid lockmodewait value",
+		},
+		{
+			name:   "empty kv",
+			params: "=",
+		},
+	}
 
-func TestParseDSN_UserAndPassword(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://alice:secret@127.0.0.1:9086/mydb?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if cfg.User != "alice" {
-		t.Errorf("User: got %q, want %q", cfg.User, "alice")
-	}
-	if cfg.Passwd != "secret" {
-		t.Errorf("Passwd: got %q, want %q", cfg.Passwd, "secret")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := NewConfig()
+
+			err := parseParams(cfg, tt.params)
+
+			if tt.wantErr != "" {
+				if err == nil {
+					t.Fatal("as expected error")
+				}
+
+				if !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("ac unexpected err: %v", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("ab unexpected err: %v", err)
+			}
+
+			if tt.check != nil {
+				tt.check(t, cfg)
+			}
+		})
 	}
 }
 
-func TestParseDSN_NoPassword(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://bob@127.0.0.1:9086/mydb?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if cfg.User != "bob" {
-		t.Errorf("User: got %q, want %q", cfg.User, "bob")
-	}
-	if cfg.Passwd != "" {
-		t.Errorf("Passwd: expected empty, got %q", cfg.Passwd)
-	}
+func TestConfigClone(t *testing.T) {
+	t.Run("clone", func(t *testing.T) {
+		cfg := &Config{
+			User:   "user",
+			Passwd: "pass",
+			Params: map[string]string{
+				"A": "1",
+			},
+		}
+
+		cp := cfg.Clone()
+
+		if cp == cfg {
+			t.Fatal("clone should create new object")
+		}
+
+		if cp.Params == nil {
+			t.Fatal("expected params")
+		}
+
+		cp.Params["A"] = "2"
+
+		if cfg.Params["A"] != "1" {
+			t.Fatal("params affected original")
+		}
+	})
+
 }
 
-func TestParseDSN_DBName(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1:9086/testdb?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestConfigFormatDSN(t *testing.T) {
+	cfg := &Config{
+		User:           testUser,
+		Passwd:         testPwd,
+		Addr:           "127.0.0.1:9088",
+		DBName:         "testdb",
+		Sqlmode:        "mysql",
+		Protocol:       "onsoctcp",
+		GbasedbtServer: "gbaseserver",
+		Timeout:        5 * time.Second,
+		ReadTimeout:    2 * time.Second,
+		WriteTimeout:   1 * time.Second,
+		ParseTime:      true,
+		LockModeWait:   10,
+		Params: map[string]string{
+			"AAA": "BBB",
+		},
 	}
-	if cfg.DBName != "testdb" {
-		t.Errorf("DBName: got %q, want %q", cfg.DBName, "testdb")
-	}
-}
 
-func TestParseDSN_DefaultPort(t *testing.T) {
-	// No port specified → defaultPort ("9086") should be used.
-	cfg, err := ParseDSN("gbase8s://u:p@127.0.0.1/db?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.HasSuffix(cfg.Addr, ":"+defaultPort) {
-		t.Errorf("Addr: got %q, expected suffix :%s", cfg.Addr, defaultPort)
-	}
-}
+	dsn := cfg.FormatDSN()
 
-func TestParseDSN_ExplicitPort(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://u:p@10.0.0.1:9099/db?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	checks := []string{
+		fmt.Sprintf("gbase8s://%s:%s@127.0.0.1:9088/testdb", testUser, testPwd),
+		"sqlmode=mysql",
+		"protocol=onsoctcp",
+		"gbasedbtServer=gbaseserver",
+		"timeout=5s",
+		"readTimeout=2s",
+		"writeTimeout=1s",
+		"parseTime=true",
+		"AAA=BBB",
+		"lockModeWait=10",
 	}
-	if !strings.HasSuffix(cfg.Addr, ":9099") {
-		t.Errorf("Addr: got %q, want suffix :9099", cfg.Addr)
-	}
-}
 
-func TestParseDSN_NoUserInfo(t *testing.T) {
-	cfg, err := ParseDSN("gbase8s://127.0.0.1:9086/db?GBASEDBTSERVER=g")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if cfg.User != "" || cfg.Passwd != "" {
-		t.Errorf("expected empty User/Passwd, got %q/%q", cfg.User, cfg.Passwd)
-	}
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// parseParams — individual keys
-// ────────────────────────────────────────────────────────────────────────────
-
-func mustParseParams(t *testing.T, params string) *Config {
-	t.Helper()
-	cfg := NewConfig()
-	if err := parseParams(cfg, params); err != nil {
-		t.Fatalf("parseParams(%q): unexpected error: %v", params, err)
-	}
-	return cfg
-}
-
-func TestParseParams_Sqlmode(t *testing.T) {
-	cfg := mustParseParams(t, "sqlmode=mysql")
-	if cfg.Sqlmode != "mysql" {
-		t.Errorf("Sqlmode: got %q, want %q", cfg.Sqlmode, "mysql")
-	}
-	if cfg.Params["GBASE_DBACCESS_RUN_MODE"] != "mysql" {
-		t.Errorf("GBASE_DBACCESS_RUN_MODE not set correctly: %v", cfg.Params)
-	}
-}
-
-func TestParseParams_SqlmodeCaseInsensitiveKey(t *testing.T) {
-	cfg := mustParseParams(t, "SQLMODE=mysql")
-	if cfg.Sqlmode != "mysql" {
-		t.Errorf("Sqlmode (uppercase key): got %q, want %q", cfg.Sqlmode, "mysql")
-	}
-}
-
-func TestParseParams_Protocol(t *testing.T) {
-	cfg := mustParseParams(t, "protocol=onsoctcp")
-	if cfg.Protocol != "onsoctcp" {
-		t.Errorf("Protocol: got %q, want %q", cfg.Protocol, "onsoctcp")
-	}
-}
-
-func TestParseParams_GbasedbtServer(t *testing.T) {
-	cfg := mustParseParams(t, "gbasedbtserver=gbase01")
-	if cfg.GbasedbtServer != "gbase01" {
-		t.Errorf("GbasedbtServer: got %q, want %q", cfg.GbasedbtServer, "gbase01")
-	}
-}
-
-func TestParseParams_ParseTime_TrueAndFalse(t *testing.T) {
-	for _, v := range []string{"true", "1", "TRUE", "True"} {
-		cfg := mustParseParams(t, "parsetime="+v)
-		if !cfg.ParseTime {
-			t.Errorf("ParseTime(%q): expected true", v)
+	for _, s := range checks {
+		if !strings.Contains(dsn, s) {
+			t.Fatalf("unexpected dsn: %s", dsn)
 		}
 	}
-	for _, v := range []string{"false", "0", "FALSE", "False"} {
-		cfg := mustParseParams(t, "parsetime="+v)
-		if cfg.ParseTime {
-			t.Errorf("ParseTime(%q): expected false", v)
+}
+
+type errorReader struct{}
+
+func (e *errorReader) Read(p []byte) (n int, err error) {
+	return 0, errors.New("read failed")
+}
+
+func TestParseSQLHost(t *testing.T) {
+	t.Run("file not found", func(t *testing.T) {
+		_, _, _, _, err := parseSQLHostFile("notfound")
+
+		if err == nil {
+			t.Fatal("ed expected error")
 		}
-	}
-}
+	})
 
-func TestParseParams_ParseTime_Invalid(t *testing.T) {
-	cfg := NewConfig()
-	err := parseParams(cfg, "parsetime=yes")
-	if err == nil {
-		t.Error("expected error for invalid parsetime value, got nil")
-	}
-}
+	t.Run("success", func(t *testing.T) {
+		dir := t.TempDir()
 
-func TestParseParams_Timeout(t *testing.T) {
-	cfg := mustParseParams(t, "timeout=10s")
-	if cfg.Timeout != 10*time.Second {
-		t.Errorf("Timeout: got %v, want 10s", cfg.Timeout)
-	}
-}
+		file := filepath.Join(dir, "sqlhosts")
 
-func TestParseParams_ReadTimeout(t *testing.T) {
-	cfg := mustParseParams(t, "readtimeout=500ms")
-	if cfg.ReadTimeout != 500*time.Millisecond {
-		t.Errorf("ReadTimeout: got %v, want 500ms", cfg.ReadTimeout)
-	}
-}
+		err := os.WriteFile(
+			file,
+			[]byte(`
+# comment
+gbaseserver onsoctcp 127.0.0.1 9089
+`),
+			0644,
+		)
 
-func TestParseParams_WriteTimeout(t *testing.T) {
-	cfg := mustParseParams(t, "writetimeout=2s")
-	if cfg.WriteTimeout != 2*time.Second {
-		t.Errorf("WriteTimeout: got %v, want 2s", cfg.WriteTimeout)
-	}
-}
+		if err != nil {
+			t.Fatalf("xdf write file failed: %v", err)
+		}
 
-func TestParseParams_Glog_TrueAndFalse(t *testing.T) {
-	cfg := mustParseParams(t, "glog=true")
-	if !cfg.EnableLog {
-		t.Error("EnableLog: expected true")
-	}
-	cfg2 := mustParseParams(t, "glog=0")
-	if cfg2.EnableLog {
-		t.Error("EnableLog: expected false")
-	}
-}
+		server, protocol, host, port, err := parseSQLHostFile(file)
 
-func TestParseParams_Glog_Invalid(t *testing.T) {
-	cfg := NewConfig()
-	if err := parseParams(cfg, "glog=maybe"); err == nil {
-		t.Error("expected error for invalid glog value, got nil")
-	}
-}
+		if err != nil {
+			t.Fatalf("dr unexpected err: %v", err)
+		}
 
-func TestParseParams_LockModeWait(t *testing.T) {
-	cfg := mustParseParams(t, "lockmodewait=5")
-	if cfg.LockModeWait != 5 {
-		t.Errorf("LockModeWait: got %d, want 5", cfg.LockModeWait)
-	}
-}
+		if server != "gbaseserver" {
+			t.Fatalf("mgf unexpected server: %s", server)
+		}
 
-func TestParseParams_LockModeWait_Invalid(t *testing.T) {
-	cfg := NewConfig()
-	if err := parseParams(cfg, "lockmodewait=abc"); err == nil {
-		t.Error("expected error for non-integer lockmodewait, got nil")
-	}
-}
+		if protocol != "onsoctcp" {
+			t.Fatalf("red unexpected protocol: %s", protocol)
+		}
 
-func TestParseParams_UnknownKey_StoredUppercase(t *testing.T) {
-	cfg := mustParseParams(t, "client_locale=en_US")
-	if cfg.Params["CLIENT_LOCALE"] != "en_US" {
-		t.Errorf("unknown key not stored uppercase: %v", cfg.Params)
-	}
-}
+		if host != "127.0.0.1" {
+			t.Fatalf("g unexpected host: %s", host)
+		}
 
-func TestParseParams_MissingEquals_Skipped(t *testing.T) {
-	// A fragment without "=" should be silently skipped, not error.
-	cfg := mustParseParams(t, "nodatahere&timeout=1s")
-	if cfg.Timeout != 1*time.Second {
-		t.Errorf("Timeout after malformed fragment: got %v, want 1s", cfg.Timeout)
-	}
-}
+		if port != "9089" {
+			t.Fatalf("x unexpected port: %s", port)
+		}
+	})
 
-func TestParseParams_MultipleParams(t *testing.T) {
-	cfg := mustParseParams(t, "sqlmode=mysql&timeout=4s&glog=true&lockmodewait=3")
-	if cfg.Sqlmode != "mysql" {
-		t.Errorf("Sqlmode: got %q", cfg.Sqlmode)
-	}
-	if cfg.Timeout != 4*time.Second {
-		t.Errorf("Timeout: got %v", cfg.Timeout)
-	}
-	if !cfg.EnableLog {
-		t.Error("EnableLog: expected true")
-	}
-	if cfg.LockModeWait != 3 {
-		t.Errorf("LockModeWait: got %d", cfg.LockModeWait)
-	}
-}
+	t.Run("no valid line", func(t *testing.T) {
+		dir := t.TempDir()
 
-// ────────────────────────────────────────────────────────────────────────────
-// Config.Clone
-// ────────────────────────────────────────────────────────────────────────────
+		file := filepath.Join(dir, "sqlhosts")
 
-func TestClone_IsShallowCopyOfScalars(t *testing.T) {
-	orig := NewConfig()
-	orig.User = "alice"
-	orig.Passwd = "pw"
-	orig.DBName = "db"
-	orig.Timeout = 10 * time.Second
+		err := os.WriteFile(
+			file,
+			[]byte(`
+# comment
+invalid
+`),
+			0644,
+		)
 
-	cp := orig.Clone()
+		if err != nil {
+			t.Fatalf("rtf write file failed: %v", err)
+		}
 
-	if cp.User != orig.User {
-		t.Errorf("User: got %q, want %q", cp.User, orig.User)
-	}
-	if cp.Timeout != orig.Timeout {
-		t.Errorf("Timeout: got %v, want %v", cp.Timeout, orig.Timeout)
-	}
-}
+		_, _, _, _, err = parseSQLHostFile(file)
 
-func TestClone_ParamsAreDeepCopied(t *testing.T) {
-	orig := NewConfig()
-	orig.Params["KEY"] = "value"
+		if err == nil {
+			t.Fatal("jt expected error")
+		}
 
-	cp := orig.Clone()
-	cp.Params["KEY"] = "mutated"
+		if !strings.Contains(err.Error(), "no valid host and port found") {
+			t.Fatalf("ht unexpected err: %v", err)
+		}
+	})
 
-	if orig.Params["KEY"] != "value" {
-		t.Error("Clone did not deep-copy Params: original was mutated")
-	}
-}
+	t.Run("scanner error", func(t *testing.T) {
+		_, _, _, _, err := parseSQLHost(&errorReader{})
 
-func TestClone_NewParamInClone_DoesNotAffectOriginal(t *testing.T) {
-	orig := NewConfig()
-	cp := orig.Clone()
-	cp.Params["NEW"] = "new"
+		if err == nil {
+			t.Fatal("vb expected error")
+		}
 
-	if _, exists := orig.Params["NEW"]; exists {
-		t.Error("adding to Clone's Params leaked into original")
-	}
-}
-
-func TestClone_NilLogger_FallsBackToDefault(t *testing.T) {
-	orig := NewConfig()
-	orig.Logger = nil
-
-	cp := orig.Clone()
-	if cp.Logger == nil {
-		t.Error("Clone should set Logger to defaultLogger when original is nil")
-	}
-}
-
-func TestClone_OriginalAndCloneAreDistinctPointers(t *testing.T) {
-	orig := NewConfig()
-	cp := orig.Clone()
-	if orig == cp {
-		t.Error("Clone returned the same pointer as original")
-	}
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// Config.FormatDSN
-// ────────────────────────────────────────────────────────────────────────────
-
-func TestFormatDSN_SchemePrefix(t *testing.T) {
-	cfg := NewConfig()
-	dsn := cfg.FormatDSN()
-	if !strings.HasPrefix(dsn, "gbase8s://") {
-		t.Errorf("FormatDSN: expected prefix 'gbase8s://', got %q", dsn)
-	}
-}
-
-func TestFormatDSN_IncludesUserAndPassword(t *testing.T) {
-	cfg := NewConfig()
-	cfg.User = "alice"
-	cfg.Passwd = "pw"
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "alice:pw@") {
-		t.Errorf("FormatDSN: expected 'alice:pw@' in %q", dsn)
-	}
-}
-
-func TestFormatDSN_NoPasswordOmitsColon(t *testing.T) {
-	cfg := NewConfig()
-	cfg.User = "bob"
-	cfg.Passwd = ""
-	dsn := cfg.FormatDSN()
-	if strings.Contains(dsn, "bob:@") {
-		t.Errorf("FormatDSN: should not include 'bob:@' when no password, got %q", dsn)
-	}
-	if !strings.Contains(dsn, "bob@") {
-		t.Errorf("FormatDSN: expected 'bob@' in %q", dsn)
-	}
-}
-
-func TestFormatDSN_IncludesAddr(t *testing.T) {
-	cfg := NewConfig()
-	cfg.Addr = "10.0.0.1:9086"
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "10.0.0.1:9086") {
-		t.Errorf("FormatDSN: expected addr in %q", dsn)
-	}
-}
-
-func TestFormatDSN_IncludesDBName(t *testing.T) {
-	cfg := NewConfig()
-	cfg.DBName = "mydb"
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "/mydb") {
-		t.Errorf("FormatDSN: expected '/mydb' in %q", dsn)
-	}
-}
-
-func TestFormatDSN_IncludesTimeout(t *testing.T) {
-	cfg := NewConfig()
-	cfg.Timeout = 8 * time.Second
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "timeout=8s") {
-		t.Errorf("FormatDSN: expected 'timeout=8s' in %q", dsn)
-	}
-}
-
-func TestFormatDSN_LockModeWait_OmittedWhenZero(t *testing.T) {
-	cfg := NewConfig()
-	cfg.LockModeWait = 0
-	dsn := cfg.FormatDSN()
-	if strings.Contains(dsn, "lockModeWait") {
-		t.Errorf("FormatDSN: lockModeWait should be omitted when 0, got %q", dsn)
-	}
-}
-
-func TestFormatDSN_LockModeWait_IncludedWhenNonZero(t *testing.T) {
-	cfg := NewConfig()
-	cfg.LockModeWait = 7
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "lockModeWait=7") {
-		t.Errorf("FormatDSN: expected 'lockModeWait=7' in %q", dsn)
-	}
-}
-
-func TestFormatDSN_ExtraParams_Included(t *testing.T) {
-	cfg := NewConfig()
-	cfg.Params["CLIENT_LOCALE"] = "en_US"
-	dsn := cfg.FormatDSN()
-	if !strings.Contains(dsn, "CLIENT_LOCALE=en_US") {
-		t.Errorf("FormatDSN: expected extra param in %q", dsn)
-	}
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// parseSQLHostFile
-// ────────────────────────────────────────────────────────────────────────────
-
-func TestParseSQLHostFile_ValidLine(t *testing.T) {
-	content := "gbase01 onsoctcp 192.168.1.10 9089\n"
-	path := writeTempSQLHostFile(t, content)
-
-	srv, proto, host, port, err := parseSQLHostFile(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if srv != "gbase01" {
-		t.Errorf("servername: got %q, want %q", srv, "gbase01")
-	}
-	if proto != "onsoctcp" {
-		t.Errorf("protocol: got %q, want %q", proto, "onsoctcp")
-	}
-	if host != "192.168.1.10" {
-		t.Errorf("host: got %q, want %q", host, "192.168.1.10")
-	}
-	if port != "9089" {
-		t.Errorf("port: got %q, want %q", port, "9089")
-	}
-}
-
-func TestParseSQLHostFile_SkipsComments(t *testing.T) {
-	content := "# this is a comment\n# another comment\ngbase02 onsoctcp 10.0.0.1 9090\n"
-	path := writeTempSQLHostFile(t, content)
-
-	srv, _, host, port, err := parseSQLHostFile(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if srv != "gbase02" || host != "10.0.0.1" || port != "9090" {
-		t.Errorf("unexpected parsed values: srv=%q host=%q port=%q", srv, host, port)
-	}
-}
-
-func TestParseSQLHostFile_SkipsBlankLines(t *testing.T) {
-	content := "\n\n\ngbase03 onsoctcp 172.16.0.1 9091\n"
-	path := writeTempSQLHostFile(t, content)
-
-	srv, _, _, _, err := parseSQLHostFile(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if srv != "gbase03" {
-		t.Errorf("servername: got %q, want %q", srv, "gbase03")
-	}
-}
-
-func TestParseSQLHostFile_ReturnsFirstValidLine(t *testing.T) {
-	content := "first  onsoctcp 1.1.1.1 9001\nsecond onsoctcp 2.2.2.2 9002\n"
-	path := writeTempSQLHostFile(t, content)
-
-	srv, _, host, port, err := parseSQLHostFile(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if srv != "first" || host != "1.1.1.1" || port != "9001" {
-		t.Errorf("expected first valid line, got srv=%q host=%q port=%q", srv, host, port)
-	}
-}
-
-func TestParseSQLHostFile_EmptyFile_ReturnsError(t *testing.T) {
-	path := writeTempSQLHostFile(t, "")
-	_, _, _, _, err := parseSQLHostFile(path)
-	if err == nil {
-		t.Error("expected error for empty file, got nil")
-	}
-}
-
-func TestParseSQLHostFile_OnlyComments_ReturnsError(t *testing.T) {
-	path := writeTempSQLHostFile(t, "# just a comment\n# another\n")
-	_, _, _, _, err := parseSQLHostFile(path)
-	if err == nil {
-		t.Error("expected error when no valid host line, got nil")
-	}
-}
-
-func TestParseSQLHostFile_ShortLine_Skipped(t *testing.T) {
-	// Lines with fewer than 4 fields should be skipped.
-	content := "gbase01 onsoctcp\ngbase02 onsoctcp 10.0.0.1 9090\n"
-	path := writeTempSQLHostFile(t, content)
-
-	srv, _, _, _, err := parseSQLHostFile(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if srv != "gbase02" {
-		t.Errorf("expected skip of short line, got srv=%q", srv)
-	}
-}
-
-func TestParseSQLHostFile_NonExistentFile_ReturnsError(t *testing.T) {
-	_, _, _, _, err := parseSQLHostFile("/nonexistent/path/sqlhosts.cfg")
-	if err == nil {
-		t.Error("expected error for non-existent file, got nil")
-	}
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// ParseDSN + SqlHostFile integration
-// ────────────────────────────────────────────────────────────────────────────
-
-func TestParseDSN_WithSqlHostFile_SetsAddr(t *testing.T) {
-	content := "gbase01 onsoctcp 192.168.10.1 9089\n"
-	path := writeTempSQLHostFile(t, content)
-
-	dsn := "gbase8s://user:pw@/mydb?sqlhostfile=" + path
-	cfg, err := ParseDSN(dsn)
-	if err != nil {
-		t.Fatalf("ParseDSN with sqlhostfile: unexpected error: %v", err)
-	}
-	if !strings.Contains(cfg.Addr, "192.168.10.1") {
-		t.Errorf("Addr: expected 192.168.10.1, got %q", cfg.Addr)
-	}
-	if !strings.Contains(cfg.Addr, "9089") {
-		t.Errorf("Addr: expected port 9089, got %q", cfg.Addr)
-	}
-	if cfg.GbasedbtServer != "gbase01" {
-		t.Errorf("GbasedbtServer: got %q, want %q", cfg.GbasedbtServer, "gbase01")
-	}
-	if cfg.Protocol != "onsoctcp" {
-		t.Errorf("Protocol: got %q, want %q", cfg.Protocol, "onsoctcp")
-	}
-}
-
-func TestParseDSN_WithSqlHostFile_NotFound_ReturnsError(t *testing.T) {
-	dsn := "gbase8s://u:p@/db?sqlhostfile=/no/such/file.cfg"
-	_, err := ParseDSN(dsn)
-	if err == nil {
-		t.Error("expected error for missing sqlhostfile, got nil")
-	}
+		if !strings.Contains(err.Error(), "error reading SQLHOST file") {
+			t.Fatalf("vm unexpected err: %v", err)
+		}
+	})
 }

@@ -11,12 +11,18 @@ import (
 )
 
 type Commit struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewCommit(conn util.Transport) *Commit {
+	return &Commit{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // xactstat + eof
 func (c *Commit) Handle() error {
-	err := NewPipeline(c.Conn).ExecuteSimple(
+	err := c.Executor.ExecuteSimple(
 		cs.NewCmmtworkMsg(),
 		bidir.NewEof(),
 	)

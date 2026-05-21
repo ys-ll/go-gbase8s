@@ -4,7 +4,7 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package gbase8s
+package gbase8s_test
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestIntegration_OrderByLimitOffset(t *testing.T) {
+func TestIntegrationOrderByLimitOffset(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -22,11 +22,22 @@ func TestIntegration_OrderByLimitOffset(t *testing.T) {
 	defer mustExec(ctx, t, "DROP TABLE "+tableName)
 
 	// 插入测试数据
-	mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", 3, "Charlie")
-	mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", 1, "Alice")
-	mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", 2, "Bob")
-	mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", 4, "David")
-	mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", 5, "Eve")
+	// 定义测试数据列表
+	testUsers := []struct {
+		id   int
+		name string
+	}{
+		{id: 3, name: "Charlie"},
+		{id: 1, name: "Alice"},
+		{id: 2, name: "Bob"},
+		{id: 4, name: "David"},
+		{id: 5, name: "Eve"},
+	}
+
+	// 循环插入所有测试数据
+	for _, user := range testUsers {
+		mustExec(ctx, t, "INSERT INTO "+tableName+" (id, name) VALUES (?, ?)", user.id, user.name)
+	}
 
 	// 测试 ORDER BY + LIMIT
 	rows := mustQuery(ctx, t, "SELECT id, name FROM "+tableName+" ORDER BY id LIMIT 2")

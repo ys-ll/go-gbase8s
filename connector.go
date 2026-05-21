@@ -13,6 +13,15 @@ type connector struct {
 	cfg *Config
 }
 
+var connectorConnect = func(c *connector, ctx context.Context) (driver.Conn, error) {
+	conn := newConnection(c)
+	err := conn.connectWithContext(ctx) // Connect to Server
+	if err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
 func newConnector(cfg *Config) *connector {
 	return &connector{
 		cfg: cfg,
@@ -24,12 +33,5 @@ func (c *connector) Driver() driver.Driver {
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
-	conn := newConnection(c)
-
-	// Connect to Server
-	err := conn.connectWithContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return conn, nil
+	return connectorConnect(c, ctx)
 }

@@ -10,12 +10,18 @@ import (
 )
 
 type Exits struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewExits(conn util.Transport) *Exits {
+	return &Exits{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // exit
 func (e *Exits) Handle() error {
-	err := NewPipeline(e.Conn).ExecuteSimple(
+	err := e.Executor.ExecuteSimple(
 		bidir.NewExit(),
 	)
 	if err != nil {

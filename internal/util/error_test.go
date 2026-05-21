@@ -6,187 +6,168 @@ package util
 
 import (
 	"errors"
-	"strings"
+	"fmt"
 	"testing"
 )
 
-// --- DriverError.Error() ---
+func TestDriverErrorError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  *DriverError
+		want string
+	}{
+		{
+			name: "无Cause",
+			err:  &DriverError{Op: "query", Kind: KindInternal, Msg: "syntax error"},
+			want: "query: syntax error",
+		},
+		{
+			name: "有Cause",
+			err:  &DriverError{Op: "connect", Kind: KindIO, Msg: "read failed", Cause: errors.New("EOF")},
+			want: "connect: read failed: EOF",
+		},
+		{
+			name: "Op为空",
+			err:  &DriverError{Op: "", Kind: KindTimeout, Msg: "timeout"},
+			want: ": timeout",
+		},
+		{
+			name: "Msg为空",
+			err:  &DriverError{Op: "ping", Kind: KindData, Msg: ""},
+			want: "ping: ",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.err.Error()
+			if got != tc.want {
+				t.Errorf("case:error got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
-func TestDriverError_Error_WithCause(t *testing.T) {
+func TestNew(t *testing.T) {
+	tests := []struct {
+		name string
+		op   string
+		kind Kind
+		msg  string
+	}{
+		{"正常创建", "exec", KindInternal, "something wrong"},
+		{"空参数", "", KindProtocol, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := New(tc.op, tc.kind, tc.msg)
+			de, ok := err.(*DriverError)
+			if !ok {
+				t.Fatal("not *DriverError")
+			}
+			if de.Op != tc.op || de.Kind != tc.kind || de.Msg != tc.msg || de.Cause != nil {
+				t.Errorf("fields mismatch")
+			}
+		})
+	}
+}
+
+func TestNewf(t *testing.T) {
+	tests := []struct {
+		name   string
+		op     string
+		kind   Kind
+		format string
+		args   []interface{}
+		want   string
+	}{
+		{"格式化字符串", "read", KindIO, "offset %d exceed %d", []interface{}{10, 5}, "offset 10 exceed 5"},
+		{"无参数", "test", KindData, "no args", nil, "no args"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Newf(tc.op, tc.kind, tc.format, tc.args...)
+			de := err.(*DriverError)
+			if de.Msg != tc.want {
+				t.Errorf("case:newf got %q, want %q", de.Msg, tc.want)
+			}
+		})
+	}
+}
+
+func TestWrap(t *testing.T) {
+	cause := errors.New("EOF")
+	err := Wrap("read", KindIO, "failed", cause)
+	de := err.(*DriverError)
+	if de.Op != "read" || de.Kind != KindIO || de.Msg != "failed" || de.Cause != cause {
+		t.Error("fields mismatch")
+	}
+	if !errors.Is(err, cause) {
+		t.Error("errors.Is should be true")
+	}
+}
+
+func TestDriverErrorUnwrap(t *testing.T) {
 	cause := errors.New("root cause")
-	e := &DriverError{Op: "read", Kind: KindIO, Msg: "failed", Cause: cause}
-	got := e.Error()
-	if !strings.Contains(got, "read") || !strings.Contains(got, "failed") || !strings.Contains(got, "root cause") {
-		t.Errorf("unexpected error string: %q", got)
+	de := &DriverError{Op: "op", Cause: cause}
+	if de.Unwrap() != cause {
+		t.Error("Unwrap mismatch")
+	}
+
+	deNoCause := &DriverError{Op: "op"}
+	if deNoCause.Unwrap() != nil {
+		t.Error("Unwrap should be nil")
 	}
 }
 
-func TestDriverError_Error_WithoutCause(t *testing.T) {
-	e := &DriverError{Op: "write", Kind: KindIO, Msg: "timeout"}
-	got := e.Error()
-	if !strings.Contains(got, "write") || !strings.Contains(got, "timeout") {
-		t.Errorf("unexpected error string: %q", got)
-	}
-}
+func TestPublicError(t *testing.T) {
+	tests := []struct {
+		name    string
+		err     error
+		want    string
+		wantNil bool
+	}{
+		// nil
+		{"nil输入", nil, "", true},
 
-// --- DriverError.Unwrap() ---
+		// 直接 DriverError
+		{"单层DriverError", &DriverError{Op: "open", Msg: "not found"}, "op: open; msg: not found.", false},
 
-func TestDriverError_Unwrap_ReturnsCause(t *testing.T) {
-	cause := errors.New("cause")
-	e := &DriverError{Cause: cause}
-	if e.Unwrap() != cause {
-		t.Error("Unwrap() did not return the original cause")
-	}
-}
+		// 一层 Wrap
+		{"一层Wrap", Wrap("outer", KindData, "wrapped", &DriverError{Op: "inner", Msg: "fail"}),
+			"op: inner; msg: fail.", false},
 
-func TestDriverError_Unwrap_NilCause(t *testing.T) {
-	e := &DriverError{}
-	if e.Unwrap() != nil {
-		t.Error("Unwrap() should return nil when no cause")
-	}
-}
+		// 多层 Wrap
+		{"两层Wrap", Wrap("l2", KindIO, "w2", Wrap("l1", KindProtocol, "w1", &DriverError{Op: "base", Msg: "err"})),
+			"op: base; msg: err.", false},
 
-// --- errors.As 兼容性 ---
+		// 普通 error
+		{"普通error", errors.New("plain"), "plain", false},
+		{"Wrap包裹普通error", Wrap("op", KindInternal, "msg", errors.New("inner")), "inner", false},
 
-func TestDriverError_ErrorsAs(t *testing.T) {
-	err := New("op", KindProtocol, "msg")
-	var de *DriverError
-	if !errors.As(err, &de) {
-		t.Error("errors.As failed for *DriverError")
-	}
-}
+		// fmt.Errorf %w
+		{"fmtErrorf包裹", fmt.Errorf("ctx: %w", &DriverError{Op: "fmt", Msg: "wrapped"}), "op: fmt; msg: wrapped.", false},
+		{"fmtErrorf多层", fmt.Errorf("l2: %w", fmt.Errorf("l1: %w", &DriverError{Op: "deep", Msg: "err"})),
+			"op: deep; msg: err.", false},
 
-func TestDriverError_ErrorsIs_Unwrap(t *testing.T) {
-	sentinel := errors.New("sentinel")
-	err := Wrap("op", KindIO, "wrap", sentinel)
-	if !errors.Is(err, sentinel) {
-		t.Error("errors.Is should find wrapped sentinel")
+		// 边界
+		{"Op和Msg为空", &DriverError{Op: "", Msg: ""}, "op: ; msg: .", false},
+		{"仅Msg为空", &DriverError{Op: "test", Msg: ""}, "op: test; msg: .", false},
 	}
-}
-
-// --- New ---
-
-func TestNew_Fields(t *testing.T) {
-	err := New("myop", KindInternal, "something went wrong")
-	var de *DriverError
-	if !errors.As(err, &de) {
-		t.Fatal("expected *DriverError")
-	}
-	if de.Op != "myop" {
-		t.Errorf("Op = %q, want myop", de.Op)
-	}
-	if de.Kind != KindInternal {
-		t.Errorf("Kind = %q, want KindInternal", de.Kind)
-	}
-	if de.Msg != "something went wrong" {
-		t.Errorf("Msg = %q", de.Msg)
-	}
-	if de.Cause != nil {
-		t.Error("Cause should be nil")
-	}
-}
-
-// --- Newf ---
-
-func TestNewf_FormattedMsg(t *testing.T) {
-	err := Newf("op", KindInvalidArg, "param %s invalid", "foo")
-	var de *DriverError
-	if !errors.As(err, &de) {
-		t.Fatal("expected *DriverError")
-	}
-	if de.Msg != "param foo invalid" {
-		t.Errorf("Msg = %q, want 'param foo invalid'", de.Msg)
-	}
-}
-
-// --- Wrap ---
-
-func TestWrap_HasCause(t *testing.T) {
-	cause := errors.New("root")
-	err := Wrap("op", KindData, "wrap msg", cause)
-	var de *DriverError
-	if !errors.As(err, &de) {
-		t.Fatal("expected *DriverError")
-	}
-	if de.Cause != cause {
-		t.Error("Cause not set correctly")
-	}
-	if de.Msg != "wrap msg" {
-		t.Errorf("Msg = %q", de.Msg)
-	}
-}
-
-func TestWrap_NilCause(t *testing.T) {
-	err := Wrap("op", KindData, "msg", nil)
-	var de *DriverError
-	if !errors.As(err, &de) {
-		t.Fatal("expected *DriverError")
-	}
-	if de.Cause != nil {
-		t.Error("Cause should be nil")
-	}
-}
-
-// --- PublicError ---
-
-func TestPublicError_Nil(t *testing.T) {
-	if got := PublicError(nil); got != nil {
-		t.Errorf("got %v, want nil", got)
-	}
-}
-
-func TestPublicError_DriverError(t *testing.T) {
-	err := New("readRow", KindProtocol, "bad packet")
-	got := PublicError(err)
-	if got == nil {
-		t.Fatal("expected non-nil error")
-	}
-	s := got.Error()
-	if !strings.Contains(s, "readRow") || !strings.Contains(s, "bad packet") {
-		t.Errorf("unexpected public error: %q", s)
-	}
-}
-
-func TestPublicError_WrappedDriverError(t *testing.T) {
-	// 外层包一个普通 error，里层是 DriverError
-	inner := New("inner", KindTimeout, "timed out")
-	outer := errors.Join(errors.New("outer wrapper"), inner)
-	got := PublicError(outer)
-	// PublicError unwrap 到最底层，应包含 DriverError 信息或普通错误信息
-	if got == nil {
-		t.Fatal("expected non-nil error")
-	}
-}
-
-func TestPublicError_PlainError(t *testing.T) {
-	plain := errors.New("plain error")
-	got := PublicError(plain)
-	if got == nil {
-		t.Fatal("expected non-nil error")
-	}
-	if !strings.Contains(got.Error(), "plain error") {
-		t.Errorf("unexpected: %q", got.Error())
-	}
-}
-
-func TestPublicError_DeepWrapped(t *testing.T) {
-	// 多层普通 wrap，最底层是 DriverError
-	inner := New("deepOp", KindTypeMismatch, "type mismatch")
-	mid := errors.Join(errors.New("mid"), inner)
-	outer := errors.Join(errors.New("outer"), mid)
-	got := PublicError(outer)
-	if got == nil {
-		t.Fatal("expected non-nil error")
-	}
-}
-
-// --- Kind 常量完整性 ---
-
-func TestKindConstants(t *testing.T) {
-	kinds := []Kind{KindProtocol, KindIO, KindTimeout, KindInternal, KindInvalidArg, KindTypeMismatch, KindData}
-	for _, k := range kinds {
-		if k == "" {
-			t.Errorf("kind constant is empty")
-		}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PublicError(tc.err)
+			if tc.wantNil {
+				if got != nil {
+					t.Errorf("expected nil, got %v", got)
+				}
+				return
+			}
+			if got == nil {
+				t.Fatal("expected non-nil")
+			}
+			if got.Error() != tc.want {
+				t.Errorf("case:publicerror got %q, want %q", got.Error(), tc.want)
+			}
+		})
 	}
 }

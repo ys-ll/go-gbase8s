@@ -10,213 +10,310 @@ import (
 	"testing"
 )
 
-// --- mock Transport ---
-
+// mockTransport 模拟 Transport 接口，用于注入测试场景
 type mockTransport struct {
-	data    []byte // 待读取的字节流
-	readErr error  // ReadN 返回的错误
+	readNFunc    func(n int) ([]byte, error)
+	readFullFunc func(buf []byte) error
+	peekNFunc    func(n int) ([]byte, error)
+	unreadFunc   func(b []byte) error
+	writeMsgFunc func(msg []byte) error
+	closeFunc    func() error
 }
 
+var newhel = "hello!"
+
+func (m *mockTransport) WriteMessage(msg []byte) error {
+	if m.writeMsgFunc != nil {
+		return m.writeMsgFunc(msg)
+	}
+	return nil
+}
 func (m *mockTransport) ReadN(n int) ([]byte, error) {
-	if m.readErr != nil {
-		return nil, m.readErr
+	if m.readNFunc != nil {
+		return m.readNFunc(n)
 	}
-	if len(m.data) < n {
-		return nil, errors.New("not enough data")
+	return nil, nil
+}
+func (m *mockTransport) ReadFull(buf []byte) error {
+	if m.readFullFunc != nil {
+		return m.readFullFunc(buf)
 	}
-	b := m.data[:n]
-	m.data = m.data[n:]
-	return b, nil
+	return nil
+}
+func (m *mockTransport) Close() error {
+	if m.closeFunc != nil {
+		return m.closeFunc()
+	}
+	return nil
+}
+func (m *mockTransport) PeekN(n int) ([]byte, error) {
+	if m.peekNFunc != nil {
+		return m.peekNFunc(n)
+	}
+	return nil, nil
+}
+func (m *mockTransport) Unread(b []byte) error {
+	if m.unreadFunc != nil {
+		return m.unreadFunc(b)
+	}
+	return nil
 }
 
-func (m *mockTransport) ReadFull(buf []byte) error     { return nil }
-func (m *mockTransport) WriteMessage(msg []byte) error { return nil }
-func (m *mockTransport) Close() error                  { return nil }
-func (m *mockTransport) PeekN(n int) ([]byte, error)   { return nil, nil }
-func (m *mockTransport) Unread(b []byte) error         { return nil }
-
-// newMockWith2ByteLen 构造带 2 字节长度前缀的字节流（大端），并在末尾添加内容。
-func newMockWith2ByteLen(content []byte) *mockTransport {
-	// 长度字段
-	lenBuf := make([]byte, 2)
-	binary.BigEndian.PutUint16(lenBuf, uint16(len(content)))
-
-	// 如果内容长度是奇数，payload 需要补一个 0 字节
-	payload := content
-	if len(content)%2 != 0 {
-		payload = append(append([]byte{}, content...), 0)
-	}
-
-	data := append(lenBuf, payload...)
-	return &mockTransport{data: data}
+// ---- 辅助函数：构造各种字节序列 ----
+func makeLen2(length uint16) []byte {
+	buf := make([]byte, 2)
+	binary.BigEndian.PutUint16(buf, length)
+	return buf
+}
+func makeLen4(length uint32) []byte {
+	buf := make([]byte, 4)
+	binary.BigEndian.PutUint32(buf, length)
+	return buf
 }
 
-// newMockWith4ByteLen 构造带 4 字节长度前缀的字节流（大端）。
-func newMockWith4ByteLen(content []byte) *mockTransport {
-	lenBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(lenBuf, uint32(len(content)))
+// ---- 核心测试函数 ----
 
-	payload := content
-	if len(content)%2 != 0 {
-		payload = append(append([]byte{}, content...), 0)
+func TestReadLengthPrefixedByte(t *testing.T) {
+	tests := []struct {
+		name       string
+		isBig      bool
+		readNCalls []struct {
+			n    int
+			data []byte
+			err  error
+		}
+		wantBytes []byte
+		wantErr   bool
+	}{
+		// ============ isBig = true (4字节长度) ============
+		{
+			name:  "big_偶数长度_成功",
+			isBig: true,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{4, makeLen4(6), nil},    // 长度为6
+				{6, []byte(newhel), nil}, // 对齐长度为6（偶数，无需补齐）
+			},
+			wantBytes: []byte(newhel),
+		},
+		{
+			name:  "big_奇数长度_补齐对齐",
+			isBig: true,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{4, makeLen4(7), nil},       // 长度为7（奇数）
+				{8, []byte("hello!!"), nil}, // 对齐长度为8，末尾多读一个字节
+			},
+			wantBytes: []byte("hello!!")[:7], // 只返回前7个有效字节
+		},
+		{
+			name:  "big_长度为0",
+			isBig: true,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{4, makeLen4(0), nil},
+				{0, []byte{}, nil},
+			},
+			wantBytes: []byte{},
+		},
+		{
+			name:  "big_读取长度失败",
+			isBig: true,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{4, nil, errors.New("conn broken")},
+			},
+			wantErr: true,
+		},
+		{
+			name:  "big_读取内容失败",
+			isBig: true,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{4, makeLen4(10), nil},
+				{10, nil, errors.New("timeout")},
+			},
+			wantErr: true,
+		},
+
+		// ============ isBig = false (2字节长度) ============
+		{
+			name:  "small_偶数长度_成功",
+			isBig: false,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{2, makeLen2(4), nil},
+				{4, []byte("data"), nil},
+			},
+			wantBytes: []byte("data"),
+		},
+		{
+			name:  "small_奇数长度_补齐对齐",
+			isBig: false,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{2, makeLen2(5), nil},
+				{6, []byte(newhel), nil}, // 对齐到6
+			},
+			wantBytes: []byte(newhel)[:5],
+		},
+		{
+			name:  "small_读取长度失败",
+			isBig: false,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{2, nil, errors.New("eof")},
+			},
+			wantErr: true,
+		},
+		{
+			name:  "small_读取内容失败",
+			isBig: false,
+			readNCalls: []struct {
+				n    int
+				data []byte
+				err  error
+			}{
+				{2, makeLen2(3), nil},
+				{4, nil, errors.New("reset")},
+			},
+			wantErr: true,
+		},
 	}
 
-	data := append(lenBuf, payload...)
-	return &mockTransport{data: data}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			callIdx := 0
+			mock := &mockTransport{
+				readNFunc: func(n int) ([]byte, error) {
+					if callIdx >= len(tc.readNCalls) {
+						t.Fatalf("unexpected ReadN call #%d", callIdx)
+					}
+					call := tc.readNCalls[callIdx]
+					if n != call.n {
+						t.Errorf("ReadN arg: want %d, got %d", call.n, n)
+					}
+					callIdx++
+					return call.data, call.err
+				},
+			}
 
-// --- ReadLengthPrefixedByte (isBig=false) ---
-
-func TestReadLengthPrefixedByte_2Byte_Even(t *testing.T) {
-	content := []byte("hello!") // 6 字节，偶数
-	m := newMockWith2ByteLen(content)
-	got, err := ReadLengthPrefixedByte(m, false)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if string(got) != "hello!" {
-		t.Errorf("got %q, want hello!", string(got))
-	}
-}
-
-func TestReadLengthPrefixedByte_2Byte_Odd(t *testing.T) {
-	content := []byte("hello") // 5 字节，奇数，需要补齐
-	m := newMockWith2ByteLen(content)
-	got, err := ReadLengthPrefixedByte(m, false)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if string(got) != "hello" {
-		t.Errorf("got %q, want hello", string(got))
-	}
-}
-
-func TestReadLengthPrefixedByte_2Byte_Empty(t *testing.T) {
-	content := []byte{}
-	m := newMockWith2ByteLen(content)
-	got, err := ReadLengthPrefixedByte(m, false)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(got) != 0 {
-		t.Errorf("got %q, want empty", got)
-	}
-}
-
-func TestReadLengthPrefixedByte_2Byte_ReadLenError(t *testing.T) {
-	m := &mockTransport{readErr: errors.New("io error")}
-	_, err := ReadLengthPrefixedByte(m, false)
-	if err == nil {
-		t.Error("expected error for ReadN failure on length")
-	}
-}
-
-func TestReadLengthPrefixedByte_2Byte_ReadContentError(t *testing.T) {
-	// 只提供长度字节，内容字节不足
-	lenBuf := make([]byte, 2)
-	binary.BigEndian.PutUint16(lenBuf, 4)
-	m := &mockTransport{data: lenBuf} // 没有内容
-	_, err := ReadLengthPrefixedByte(m, false)
-	if err == nil {
-		t.Error("expected error for ReadN failure on content")
-	}
-}
-
-// --- ReadLengthPrefixedByte (isBig=true) ---
-
-func TestReadLengthPrefixedByte_4Byte_Even(t *testing.T) {
-	content := []byte("gbase8s!") // 8 字节
-	m := newMockWith4ByteLen(content)
-	got, err := ReadLengthPrefixedByte(m, true)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if string(got) != "gbase8s!" {
-		t.Errorf("got %q, want gbase8s!", string(got))
-	}
-}
-
-func TestReadLengthPrefixedByte_4Byte_Odd(t *testing.T) {
-	content := []byte("odd") // 3 字节，奇数
-	m := newMockWith4ByteLen(content)
-	got, err := ReadLengthPrefixedByte(m, true)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if string(got) != "odd" {
-		t.Errorf("got %q, want odd", string(got))
-	}
-}
-
-func TestReadLengthPrefixedByte_4Byte_ReadLenError(t *testing.T) {
-	m := &mockTransport{readErr: errors.New("io error")}
-	_, err := ReadLengthPrefixedByte(m, true)
-	if err == nil {
-		t.Error("expected error for ReadN failure on length")
-	}
-}
-
-func TestReadLengthPrefixedByte_4Byte_ReadContentError(t *testing.T) {
-	lenBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(lenBuf, 6)
-	m := &mockTransport{data: lenBuf} // 没有内容
-	_, err := ReadLengthPrefixedByte(m, true)
-	if err == nil {
-		t.Error("expected error for ReadN failure on content")
-	}
-}
-
-// --- ReadLenPrefixedStringBy2 ---
-
-func TestReadLenPrefixedStringBy2_Normal(t *testing.T) {
-	content := []byte("hello")
-	m := newMockWith2ByteLen(content)
-	got, err := ReadLenPrefixedStringBy2(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got != "hello" {
-		t.Errorf("got %q, want hello", got)
-	}
-}
-
-func TestReadLenPrefixedStringBy2_Empty(t *testing.T) {
-	m := newMockWith2ByteLen([]byte{})
-	got, err := ReadLenPrefixedStringBy2(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got != "" {
-		t.Errorf("got %q, want empty", got)
-	}
-}
-
-func TestReadLenPrefixedStringBy2_Error(t *testing.T) {
-	m := &mockTransport{readErr: errors.New("fail")}
-	_, err := ReadLenPrefixedStringBy2(m)
-	if err == nil {
-		t.Error("expected error")
-	}
-}
-
-// --- ReadLenPrefixedByteBy4 ---
-
-func TestReadLenPrefixedByteBy4_Normal(t *testing.T) {
-	content := []byte{0x01, 0x02, 0x03, 0x04}
-	m := newMockWith4ByteLen(content)
-	got, err := ReadLenPrefixedByteBy4(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(got) != 4 || got[0] != 0x01 {
-		t.Errorf("got %v", got)
+			got, err := ReadLengthPrefixedByte(mock, tc.isBig)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if string(got) != string(tc.wantBytes) {
+				t.Errorf("bytes mismatch:\n got:  %v\n want: %v", got, tc.wantBytes)
+			}
+		})
 	}
 }
 
-func TestReadLenPrefixedByteBy4_Error(t *testing.T) {
-	m := &mockTransport{readErr: errors.New("fail")}
-	_, err := ReadLenPrefixedByteBy4(m)
-	if err == nil {
-		t.Error("expected error")
+// ---- 高层封装函数的表格测试 ----
+
+func TestReadLenPrefixedStringBy2(t *testing.T) {
+
+	tests := []struct {
+		name    string
+		data    []byte
+		want    string
+		wantErr bool
+	}{
+		{"普通字符串", append(makeLen2(5), []byte(newhel)[:5]...), "hello", false},
+		{"空字符串", append(makeLen2(0), []byte{}...), "", false},
+		{"奇数长度补齐", append(makeLen2(3), []byte("abc!")...), "abc", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pos := 0
+			conn := &mockTransport{
+				readNFunc: func(n int) ([]byte, error) {
+					chunk := tc.data[pos : pos+n]
+					pos += n
+					return chunk, nil
+				},
+			}
+			got, err := ReadLenPrefixedStringBy2(conn)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadLenPrefixedByteBy4(t *testing.T) {
+	tests := []struct {
+		name    string
+		data    []byte
+		want    []byte
+		wantErr bool
+	}{
+		{"普通字节流", append(makeLen4(6), []byte("gbase!")...), []byte("gbase!"), false},
+		{"空字节流", append(makeLen4(0), []byte{}...), []byte{}, false},
+		{"奇数补齐", append(makeLen4(3), []byte("123!")...), []byte("123"), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pos := 0
+			conn := &mockTransport{
+				readNFunc: func(n int) ([]byte, error) {
+					chunk := tc.data[pos : pos+n]
+					pos += n
+					return chunk, nil
+				},
+			}
+			got, err := ReadLenPrefixedByteBy4(conn)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

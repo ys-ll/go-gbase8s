@@ -13,7 +13,7 @@ COVERAGE_DIR   := ./coverage
 COVERAGE_OUT   := $(COVERAGE_DIR)/coverage.out
 COVERAGE_HTML  := $(COVERAGE_DIR)/coverage.html
 
-# 集成测试环境变量（可在命令行覆盖，例如 make test-integration GBASE_DSN=gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false）
+# 集成测试环境变量（可在命令行覆盖，例如 make test-integration GBASE_DSN=gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&gbug=false）
 GBASE_DSN   ?=
 # 版本信息（优先从 git tag 读取）
 VERSION        := $(shell git describe --tags --always --dirty 2>/dev/null || echo "v0.0.0-dev")
@@ -51,9 +51,6 @@ build: ## 编译驱动
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME) ./...
 	@echo "$(GREEN)✔ 编译完成 → $(BUILD_DIR)/$(BINARY_NAME)$(RESET)"
 
-.PHONY: run
-run: ## 运行（示例入口，如有 main 包）
-	$(GO) run ./...
 
 .PHONY: fmt
 fmt: ## 格式化代码
@@ -115,7 +112,7 @@ bench: ## 运行基准测试
 
 # ---------- 测试（集成） ----------
 # 用法示例：
-#   make test-integration GBASE_DSN=gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false
+#   make test-integration GBASE_DSN=gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&gbug=false
 #   或提前 export 环境变量后直接 make test-integration
 .PHONY: test-integration
 test-integration: ## 运行集成测试（需设置 GBASE_* 环境变量）
@@ -162,6 +159,50 @@ cover-integration-html: cover-integration ## 打开单元 + 集成覆盖率 HTML
 	@echo "$(GREEN)✔ HTML 报告 → $(COVERAGE_HTML)$(RESET)"
 	@open $(COVERAGE_HTML) 2>/dev/null || xdg-open $(COVERAGE_HTML) 2>/dev/null || \
 		echo "$(YELLOW)请手动打开: $(COVERAGE_HTML)$(RESET)"
+
+
+# ---------- 测试报告 ----------
+.PHONY: test-report
+test-report: ## 测试报告（统计 + 详情 + 覆盖率）
+	@echo "$(GREEN)► 生成测试报告...$(RESET)"
+	@mkdir -p $(COVERAGE_DIR)
+	@$(GO) test -json -coverprofile=$(COVERAGE_OUT) -covermode=atomic ./... 2>&1 | awk \
+	  'BEGIN { print "──────────────── 测试统计 ────────────────" } \
+	   /"Action":"pass"/ && /"Test":/ { pass++; tests[pass] = "  ✔ " } \
+	   /"Action":"fail"/ && /"Test":/ { fail++ } \
+	   END { \
+	     print "用例总数: " pass+fail; \
+	     print "✔ 通过:   " pass+0; \
+	     print "✘ 失败:   " fail+0; \
+	   }'
+	@echo ""
+	@echo "──────────────── 测试详情 ────────────────"
+	@$(GO) test -json ./... 2>&1 | awk \
+	  '/"Action":"pass"/ && /"Test":/ { \
+	     line = $$0; gsub(/.*"Test":"/, "", line); gsub(/".*/, "", line); \
+	     printf "  ✔ %s\n", line; \
+	   } \
+	   /"Action":"fail"/ && /"Test":/ { \
+	     line = $$0; gsub(/.*"Test":"/, "", line); gsub(/".*/, "", line); \
+	     printf "  ✘ %s\n", line; \
+	   }'
+	@echo ""
+	@echo "──────────────── 代码覆盖率 ────────────────"
+	@$(GO) tool cover -func=$(COVERAGE_OUT) | awk \
+	  '/^total:/ { total = $$3; next } \
+	   { \
+	     n = split($$1, a, "/"); file = a[n-1]"/"a[n]; \
+	     gsub(/:.*/, "", file); \
+	     val = $$3; gsub(/%/, "", val); \
+	     sum[file] += val; cnt[file]++; \
+	   } \
+	   END { \
+	     print "整体覆盖率: " total; \
+	     print ""; \
+	     for (f in sum) printf "  %-40s %.1f%%\n", f, sum[f]/cnt[f]; \
+	   }'
+	@echo "$(GREEN)✔ 报告完成$(RESET)"
+
 
 # ---------- 检查 ----------
 .PHONY: check
@@ -238,7 +279,7 @@ clean: ## 清理构建产物
 # make cover                       # 单元测试覆盖率（终端）
 # make cover-html                  # 单元测试覆盖率（浏览器）
 # make cover-integration           # 单元 + 集成覆盖率（终端）
-# make cover-integration GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&glog=false&DBDATE=Y4MD-&ParseTime=true'
+# make cover-integration GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?GBASEDBTSERVER=G363_3X2_1_783c8d&PROTOCOL=onsoctcp&timeout=30s&gbug=false&DBDATE=Y4MD-&ParseTime=true'
 # make cover-integration-html      # 单元 + 集成覆盖率（浏览器）
  
 # # 一键检查

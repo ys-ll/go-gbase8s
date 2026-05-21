@@ -12,12 +12,18 @@ import (
 )
 
 type RawExecute struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewRawExecute(conn util.Transport) *RawExecute {
+	return &RawExecute{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // describe + insertdone + xactstat + done + cost + eof
 func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err error) {
-	resp, err := NewPipeline(r.Conn).Execute(
+	resp, err := r.Executor.Execute(
 		cs.NewCommandMsg(sql),
 		cs.NewNdescribeMsg(),
 		cs.NewExecuteMsg(),

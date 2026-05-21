@@ -12,12 +12,18 @@ import (
 )
 
 type StmtInput struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewStmtInput(conn util.Transport) *StmtInput {
+	return &StmtInput{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // idescribe + eof
 func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
-	resp, err := NewPipeline(s.Conn).Execute(
+	resp, err := s.Executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCidescribeMsg(),
 		bidir.NewEof(),

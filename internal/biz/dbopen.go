@@ -11,12 +11,18 @@ import (
 )
 
 type DBOpen struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewDBOpen(conn util.Transport) *DBOpen {
+	return &DBOpen{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // done + cost + eof
 func (d *DBOpen) Handle(dbname string) error {
-	err := NewPipeline(d.Conn).ExecuteSimple(
+	err := d.Executor.ExecuteSimple(
 		cs.NewDBOpenMsg(dbname),
 		bidir.NewEof(),
 	)

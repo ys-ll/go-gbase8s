@@ -9,5 +9,5 @@ import "errors"
 var (
 	ErrInvalidConn = errors.New("invalid connection")
 
-	errBadConnNoWrite = errors.New("bad connection")
+	ErrBadConnNoWrite = errors.New("bad connection")
 )

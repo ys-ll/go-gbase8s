@@ -11,12 +11,18 @@ import (
 )
 
 type Begin struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewBegin(conn util.Transport) *Begin {
+	return &Begin{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // xactstat + eof
 func (b *Begin) Handle() error {
-	err := NewPipeline(b.Conn).ExecuteSimple(
+	err := b.Executor.ExecuteSimple(
 		cs.NewBeginMsg(),
 		bidir.NewEof(),
 	)

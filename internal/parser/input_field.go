@@ -208,7 +208,7 @@ func writeNullValue(buf *bytes.Buffer) error {
 func bindSmInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_smint", util.KindInvalidArg, "failed to convert value to integer", err)
+		return util.Wrap("bind_smint", util.KindInvalidArg, "failed to convert value to integer(smint)", err)
 	}
 	util.WriteUShort(buf, preMake(5, 0))
 	util.WriteShort(buf, int16(val))
@@ -218,7 +218,7 @@ func bindSmInt(buf *bytes.Buffer, uv UValue) error {
 func bindInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_int", util.KindInvalidArg, "failed to convert value to integer", err)
+		return util.Wrap("bind_int", util.KindInvalidArg, "failed to convert value to integer(int)", err)
 	}
 	util.WriteUShort(buf, preMake(10, 0))
 	util.WriteInt(buf, int32(val))
@@ -228,7 +228,7 @@ func bindInt(buf *bytes.Buffer, uv UValue) error {
 func bindInt8(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer", err)
+		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(int8)", err)
 	}
 	util.WriteUShort(buf, preMake(19, 0))
 	util.WriteInt64AsGbInt8(buf, val)
@@ -237,7 +237,7 @@ func bindInt8(buf *bytes.Buffer, uv UValue) error {
 func bindBigInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer", err)
+		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(bigint)", err)
 	}
 	util.WriteUShort(buf, preMake(19, 0))
 	util.WriteLong(buf, val)
@@ -247,7 +247,7 @@ func bindBigInt(buf *bytes.Buffer, uv UValue) error {
 func bindFloat32(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toFloat64()
 	if err != nil {
-		return util.Wrap("bind_float32", util.KindInvalidArg, "failed to convert value to float64", err)
+		return util.Wrap("bind_float32", util.KindInvalidArg, "failed to convert value to float64(32)", err)
 	}
 	util.WriteUShort(buf, constants.Precision0)
 	util.WriteUInt(buf, math.Float32bits(float32(val)))
@@ -314,9 +314,7 @@ func bindTextOrBytes(buf *bytes.Buffer) error {
 }
 
 func bindUdt(buf *bytes.Buffer, uv UValue) error {
-	s := uv.toString()
-	util.WriteUShort(buf, constants.Precision0)
-	util.WritePad4LenBlkStr(buf, s)
+	bindLString(buf, uv)
 	return nil
 }
 

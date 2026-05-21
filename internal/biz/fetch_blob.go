@@ -12,12 +12,18 @@ import (
 )
 
 type FetchBlob struct {
-	Conn util.Transport
+	Executor PipeExecutor
+}
+
+func NewFetchBlob(conn util.Transport) *FetchBlob {
+	return &FetchBlob{
+		Executor: NewPipeline(conn),
+	}
 }
 
 // blob + eof
 func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
-	resp, err := NewPipeline(f.Conn).Execute(
+	resp, err := f.Executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewFetchBlobMsg(blobHeader),
 		bidir.NewEof(),
