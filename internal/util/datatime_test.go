@@ -232,7 +232,7 @@ func TestFillTemplate(t *testing.T) {
 		22,
 		33,
 		0,
-		time.UTC,
+		time.Local,
 	)
 
 	if !got.Equal(want) {

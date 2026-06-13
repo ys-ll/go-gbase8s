@@ -196,7 +196,7 @@ func TestIntegrationConcurrent(t *testing.T) {
 func TestIntegrationError(t *testing.T) {
 	_, err := testDB.Exec(`
 		CREATE TABLE IF NOT EXISTS test_go_driver (
-			id SERIAL PRIMARY KEY AUTO_INCREMENT,
+			id XINT PRIMARY KEY AUTO_INCREMENT,
 			name VARCHAR(50)
 		)
 	`)

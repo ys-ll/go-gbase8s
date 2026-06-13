@@ -6,6 +6,7 @@ package protocol
 
 import (
 	"fmt"
+	"sync"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
@@ -15,6 +16,21 @@ type ProtocolsResponse struct {
 	SqType constants.ProtocolType
 	Len    uint16
 	Data   []byte
+}
+
+var (
+	protoOutFlag     bool
+	protoOutFlagOnce sync.Once
+)
+
+func SetProtoOutFlag(b byte) {
+	protoOutFlagOnce.Do(func() {
+		protoOutFlag = b&0x04 != 0
+	})
+}
+
+func ProtoFlag() bool {
+	return protoOutFlag
 }
 
 func (p *ProtocolsResponse) PacketAttributes() (string, []PacketAttribute) {

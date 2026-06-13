@@ -153,7 +153,7 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interF
 			layout, dtstart, dtlen, fraclen := gdt.GetLayout()
 			dtVal := gdt.DeciConvDtVal(deciVal, dtstart, dtlen, fraclen)
 			if parseTime {
-				val, err = time.Parse(layout, dtVal)
+				val, err = time.ParseInLocation(layout, dtVal, time.Local)
 				if err != nil {
 					return offset, nil, nil, util.Wrap("parse_datetime", util.KindProtocol, "failed to parse datetime value", err)
 				}

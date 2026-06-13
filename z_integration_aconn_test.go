@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	testQuery  = "SELECT CURRENT FROM systables WHERE tabid = 1"
+	testQuery  = "SELECT tabname FROM systables WHERE tabid = 1"
 	defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9088/c11?PROTOCOL=onsoctcp&timeout=30s&gbug=false&DBDATE=Y4MD-&ParseTime=true", "gbasedbt123")
+	// defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9086/x_my_frame?sqlmode=mysql&PROTOCOL=onsoctcp&timeout=30s&gbug=false&DBDATE=Y4MD-&ParseTime=true", "gbasedbt123")
 	testDSN    string
 	testConfig *gbase8s.Config
 )

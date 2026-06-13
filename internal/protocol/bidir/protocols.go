@@ -57,6 +57,9 @@ func (p *protocols) DecodeMsg(conn util.Transport) (*protocol.ProtocolsResponse,
 		Len:    strLen,
 		Data:   data,
 	}
+	if len(data) > 2 {
+		protocol.SetProtoOutFlag(data[len(data)-2]) // 根据实际协议偏移，output flag
+	}
 	return resp, nil
 }
 
