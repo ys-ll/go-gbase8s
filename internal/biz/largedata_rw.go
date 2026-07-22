@@ -6,7 +6,7 @@ package biz
 
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/parser"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 )
 
 func (l *LargeData) HandleWriteData(param string) ([]byte, error) {
@@ -54,7 +54,7 @@ func (l *LargeData) HandleReadData(param []byte) ([]byte, error) {
 
 	var arr10 [10]byte
 	copy(arr10[:], respData[4:14])
-	dlen := parser.ParseGbsInt8(arr10)
+	dlen := typeconv.ParseGbsInt8(arr10)
 	data, err := l.readLo(lofd, constants.LO_READWITHSEEK, int32(dlen))
 	if err != nil {
 		return nil, err

@@ -8,33 +8,34 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Fetch struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewFetch(conn util.Transport) *Fetch {
+func NewFetch(conn transport.Transport) *Fetch {
 	return &Fetch{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("fetch_handle"),
 	}
 }
 
-// tuple + done	+ cost + eof
 func (f *Fetch) Handle(stmtID uint16, desc *protocol.DescResponse) ([]*protocol.TupleResponse, error) {
-	// Validate input parameters
 	if desc == nil {
-		return nil, util.New("fetch_handle", util.KindProtocol, "description response cannot be nil")
+		return nil, f.op.New(util.KindProtocol, "description response cannot be nil")
 	}
-	resp, err := f.Executor.Execute(
+	resp, err := f.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewRetTypeMsg(desc.Fields),
 		cs.NewNfetchMsg(desc.TupleSize),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_handle", util.KindProtocol, "failed to execute fetch pipeline", err)
+		return nil, f.op.Wrap(util.KindProtocol, "failed to execute fetch pipeline", err)
 	}
 
 	for _, response := range resp {

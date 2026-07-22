@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -33,20 +33,21 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 
 func (d *dbOpenMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(d.sqType)); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_dbopen")
+	if err := transport.WriteUShort(&buf, uint16(d.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WritePadLenBlkStr(&buf, d.dbname); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write database name", err)
+	if err := transport.WritePadLenBlkStr(&buf, d.dbname); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write database name", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(d.exclusive)); err != nil {
-		return nil, util.Wrap("encode_dbopen", util.KindIO, "failed to write exclusive flag", err)
+	if err := transport.WriteUShort(&buf, uint16(d.exclusive)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write exclusive flag", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (d *dbOpenMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return d.sqType.String(), []protocol.PacketAttribute{
+func (d *dbOpenMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return d.sqType.String(), []transport.PacketAttribute{
 		{Key: "DBname", Value: d.dbname},
 		{Key: "Exclusive", Value: d.exclusive},
 	}

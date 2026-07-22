@@ -12,22 +12,20 @@ import (
 	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/biz"
-	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/parser"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 )
 
-type rows struct {
-	conn   *connection
-	desc   *protocol.DescResponse
-	buffer []*protocol.TupleResponse // 缓存 fetch 到的多行数据
-	sid    uint16
-	index  int // 当前行在 buffer 中的索引
-	done   bool
-}
-
 var (
+	_ driver.Rows                           = (*rows)(nil)
+	_ driver.RowsColumnTypeScanType         = (*rows)(nil)
+	_ driver.RowsColumnTypeDatabaseTypeName = (*rows)(nil)
+	_ driver.RowsColumnTypeLength           = (*rows)(nil)
+	_ driver.RowsColumnTypeNullable         = (*rows)(nil)
+	_ driver.RowsColumnTypePrecisionScale   = (*rows)(nil)
+	_ driver.RowsNextResultSet              = (*rows)(nil)
+
 	rowsClose = func(conn *connection, sid uint16) error {
 		return biz.NewClose(conn).Handle(sid)
 	}
@@ -47,7 +45,21 @@ var (
 	}
 )
 
+type rows struct {
+	conn         *connection
+	desc         *protocol.DescResponse
+	buffer       []*protocol.TupleResponse // 缓存 fetch 到的多行数据
+	sid          uint16
+	index        int // 当前行在 buffer 中的索引
+	done         bool
+	stopWatching func()
+}
+
 func (r *rows) Columns() []string {
+	if r.desc == nil {
+		return nil
+	}
+
 	fields := r.desc.Fields
 	cols := make([]string, len(fields))
 	for i, f := range fields {
@@ -57,19 +69,34 @@ func (r *rows) Columns() []string {
 }
 
 func (r *rows) Close() error {
-	if err := rowsClose(r.conn, r.sid); err != nil {
-		return r.conn.markBadConn(err)
+	if f := r.stopWatching; f != nil {
+		f()
+		r.stopWatching = nil
 	}
+
+	conn := r.conn
+	if conn == nil {
+		return nil
+	}
+
+	if err := conn.closedErr(); err != nil {
+		return err
+	}
+
+	err := rowsClose(conn, r.sid)
+	r.conn = nil
+	r.desc = nil
 	r.buffer = nil
-	return nil
+	return conn.markBadConn(err)
 }
 
 func (r *rows) Next(dest []driver.Value) error {
-	if r.conn == nil {
-		return fmt.Errorf("statement connection is nil")
+	conn := r.conn
+	if conn == nil {
+		return io.EOF
 	}
 
-	if err := r.conn.error(); err != nil {
+	if err := conn.closedErr(); err != nil {
 		return err
 	}
 
@@ -96,21 +123,22 @@ func (r *rows) Next(dest []driver.Value) error {
 	if tuple == nil {
 		return io.ErrUnexpectedEOF
 	}
-	return r.parseTuple(tuple.FieldsData, dest) // 通用解析！
+
+	return r.parseTuple(tuple.FieldsData, dest)
 }
 
 func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	if r.desc == nil {
-		return fmt.Errorf("descriptor is nil")
+		return ErrNilDescriptor
 	}
 
 	fields := r.desc.Fields
 	if len(dest) != len(fields) {
-		return fmt.Errorf("column count mismatch: expected %d, got %d", len(fields), len(dest))
+		return fmt.Errorf("%w: expected %d, got %d", ErrColumnCountMismatch, len(fields), len(dest))
 	}
 
 	if rawData == nil {
-		return fmt.Errorf("raw data is nil")
+		return ErrNilTupleData
 	}
 
 	type blobStruct struct {
@@ -127,7 +155,7 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	}
 	for i, field := range fields {
 		if offset >= len(rawData) {
-			return fmt.Errorf("unexpected end of tuple data at column %d (offset:%d,len:%d)", i, offset, len(rawData))
+			return fmt.Errorf("%w at column %d (offset:%d, len:%d)", ErrUnexpectedEndOfTuple, i, offset, len(rawData))
 		}
 		offset, val, blobHeader, err = rowsParseField(rawData, field, offset, cbackFunc, parseTime)
 		if err != nil {
@@ -153,7 +181,8 @@ func (r *rows) ColumnTypeDatabaseTypeName(i int) string {
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
 		return ""
 	}
-	typeName, _ := constants.TypeNameAndNullable(r.desc.Fields[i].Type)
+
+	typeName, _ := typeconv.TypeNameAndNullable(r.desc.Fields[i].Type)
 	return typeName
 }
 
@@ -169,7 +198,8 @@ func (r *rows) ColumnTypeNullable(i int) (nullable, ok bool) {
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
 		return false, false
 	}
-	_, nullable = constants.TypeNameAndNullable(r.desc.Fields[i].Type)
+
+	_, nullable = typeconv.TypeNameAndNullable(r.desc.Fields[i].Type)
 	return nullable, true
 }
 
@@ -177,9 +207,10 @@ func (r *rows) ColumnTypePrecisionScale(i int) (precision, scale int64, ok bool)
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
 		return 0, 0, false
 	}
+
 	switch r.ColumnTypeDatabaseTypeName(i) {
 	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
-		_, precision, scale := util.GetDecimalLength(int(r.desc.Fields[i].Len))
+		_, precision, scale := typeconv.GetDecimalLength(int(r.desc.Fields[i].Len))
 		return int64(precision), int64(scale), true
 	}
 	return 0, 0, false
@@ -189,6 +220,11 @@ func (r *rows) ColumnTypeScanType(i int) reflect.Type {
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
 		return reflect.TypeOf(nil)
 	}
+
+	var parseTime bool
+	if r.conn != nil && r.conn.cfg != nil {
+		parseTime = r.conn.cfg.ParseTime
+	}
 	switch r.ColumnTypeDatabaseTypeName(i) {
 	case TypeChar, TypeNChar, TypeVarChar, TypeVarChar2, TypeNVarChar, TypeNVarChar2, TypeLVarChar, TypeText, TypeJSON:
 		return reflect.TypeOf("")
@@ -197,7 +233,7 @@ func (r *rows) ColumnTypeScanType(i int) reflect.Type {
 	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
 		return reflect.TypeOf(float64(0))
 	case TypeDate, TypeDateTime, TypeInterval:
-		if r.conn.cfg.ParseTime {
+		if parseTime {
 			return reflect.TypeOf(time.Time{})
 		}
 		return reflect.TypeOf("")
@@ -210,4 +246,8 @@ func (r *rows) ColumnTypeScanType(i int) reflect.Type {
 
 func (r *rows) HasNextResultSet() (b bool) {
 	return false
+}
+
+func (r *rows) NextResultSet() error {
+	return nil
 }

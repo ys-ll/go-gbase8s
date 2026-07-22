@@ -8,22 +8,24 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type RawExecute struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewRawExecute(conn util.Transport) *RawExecute {
+func NewRawExecute(conn transport.Transport) *RawExecute {
 	return &RawExecute{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("raw_execute_handle"),
 	}
 }
 
-// describe + insertdone + xactstat + done + cost + eof
 func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err error) {
-	resp, err := r.Executor.Execute(
+	resp, err := r.executor.Execute(
 		cs.NewCommandMsg(sql),
 		cs.NewNdescribeMsg(),
 		cs.NewExecuteMsg(),
@@ -31,7 +33,7 @@ func (r *RawExecute) Handle(sql string) (affectedRow int64, insertId int64, err 
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err)
+		err = r.op.Wrap(util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 	var refSerialID, serialID int64

@@ -254,7 +254,6 @@ func TestIntegrationTypes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := newCtx()
 			defer cancel()
-
 			f, ok := newFixture(ctx, t, tc.name, tc.ddl)
 			if !ok {
 				return

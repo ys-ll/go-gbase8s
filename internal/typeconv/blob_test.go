@@ -2,7 +2,7 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package parser
+package typeconv
 
 import (
 	"encoding/binary"
@@ -15,9 +15,9 @@ import (
 // 辅助函数
 // ============================================================
 
-// newTestBlob 构造一个字段值各不相同、便于逐字节校验的 tBlob
-func newTestBlob() *tBlob {
-	return &tBlob{
+// newTesTBlob 构造一个字段值各不相同、便于逐字节校验的 TBlob
+func newTesTBlob() *TBlob {
+	return &TBlob{
 		TbFlags:     0x0101,
 		TbFd:        0x0202,
 		TbSockid:    0x0303,
@@ -44,18 +44,18 @@ func newTestBlob() *tBlob {
 // BLOB_SIZE 常量
 // ============================================================
 
-func TestBlobSizeIs64(t *testing.T) {
+func TesTBlobSizeIs64(t *testing.T) {
 	if BLOB_SIZE != 64 {
 		t.Errorf("BLOB_SIZE = %d, want 64", BLOB_SIZE)
 	}
 }
 
 // ============================================================
-// tBlob.Serialize
+// TBlob.Serialize
 // ============================================================
 
 func TestSerializeLength(t *testing.T) {
-	b := newTestBlob()
+	b := newTesTBlob()
 	buf := b.Serialize()
 	if len(buf) != BLOB_SIZE {
 		t.Errorf("Serialize() len = %d, want %d", len(buf), BLOB_SIZE)
@@ -63,7 +63,7 @@ func TestSerializeLength(t *testing.T) {
 }
 
 func TestSerializeTbFdOffset0(t *testing.T) {
-	b := &tBlob{TbFd: 0x1234}
+	b := &TBlob{TbFd: 0x1234}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[0:2]))
 	if got != 0x1234 {
@@ -72,7 +72,7 @@ func TestSerializeTbFdOffset0(t *testing.T) {
 }
 
 func TestSerializeTbPaddingOffset2(t *testing.T) {
-	b := &tBlob{TbPadding: 0x5678}
+	b := &TBlob{TbPadding: 0x5678}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[2:4]))
 	if got != 0x5678 {
@@ -81,7 +81,7 @@ func TestSerializeTbPaddingOffset2(t *testing.T) {
 }
 
 func TestSerializeTbColoffOffset4(t *testing.T) {
-	b := &tBlob{TbColoff: 0x12345678}
+	b := &TBlob{TbColoff: 0x12345678}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[4:8]))
 	if got != 0x12345678 {
@@ -91,7 +91,7 @@ func TestSerializeTbColoffOffset4(t *testing.T) {
 
 func TestSerializeTbTblspaceOffset8(t *testing.T) {
 	const want = int32(-1430532899) // 0xAABBCCDD 的 int32 表示
-	b := &tBlob{TbTblspace: want}
+	b := &TBlob{TbTblspace: want}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[8:12]))
 	if got != want {
@@ -100,7 +100,7 @@ func TestSerializeTbTblspaceOffset8(t *testing.T) {
 }
 
 func TestSerializeTbStartOffset12(t *testing.T) {
-	b := &tBlob{TbStart: 100}
+	b := &TBlob{TbStart: 100}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[12:16]))
 	if got != 100 {
@@ -109,7 +109,7 @@ func TestSerializeTbStartOffset12(t *testing.T) {
 }
 
 func TestSerializeTbEndOffset16(t *testing.T) {
-	b := &tBlob{TbEnd: 200}
+	b := &TBlob{TbEnd: 200}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[16:20]))
 	if got != 200 {
@@ -118,7 +118,7 @@ func TestSerializeTbEndOffset16(t *testing.T) {
 }
 
 func TestSerializeTbSizeOffset20(t *testing.T) {
-	b := &tBlob{TbSize: 4096}
+	b := &TBlob{TbSize: 4096}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[20:24]))
 	if got != 4096 {
@@ -127,7 +127,7 @@ func TestSerializeTbSizeOffset20(t *testing.T) {
 }
 
 func TestSerializeTbAddrOffset24(t *testing.T) {
-	b := &tBlob{TbAddr: 0x0AFECAFE}
+	b := &TBlob{TbAddr: 0x0AFECAFE}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[24:28]))
 	if got != 0x0AFECAFE {
@@ -136,7 +136,7 @@ func TestSerializeTbAddrOffset24(t *testing.T) {
 }
 
 func TestSerializeTbFamilyOffset28(t *testing.T) {
-	b := &tBlob{TbFamily: 2}
+	b := &TBlob{TbFamily: 2}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[28:32]))
 	if got != 2 {
@@ -145,7 +145,7 @@ func TestSerializeTbFamilyOffset28(t *testing.T) {
 }
 
 func TestSerializeTbVolumeOffset32(t *testing.T) {
-	b := &tBlob{TbVolume: 7}
+	b := &TBlob{TbVolume: 7}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[32:36]))
 	if got != 7 {
@@ -154,7 +154,7 @@ func TestSerializeTbVolumeOffset32(t *testing.T) {
 }
 
 func TestSerializeTbMediumOffset36(t *testing.T) {
-	b := &tBlob{TbMedium: 0x1F2F}
+	b := &TBlob{TbMedium: 0x1F2F}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[36:38]))
 	if got != 0x1F2F {
@@ -163,7 +163,7 @@ func TestSerializeTbMediumOffset36(t *testing.T) {
 }
 
 func TestSerializeTbBstampOffset38(t *testing.T) {
-	b := &tBlob{TbBstamp: 0x3A4B}
+	b := &TBlob{TbBstamp: 0x3A4B}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[38:40]))
 	if got != 0x3A4B {
@@ -172,7 +172,7 @@ func TestSerializeTbBstampOffset38(t *testing.T) {
 }
 
 func TestSerializeTbSockidOffset40(t *testing.T) {
-	b := &tBlob{TbSockid: 0x5C6D}
+	b := &TBlob{TbSockid: 0x5C6D}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[40:42]))
 	if got != 0x5C6D {
@@ -181,7 +181,7 @@ func TestSerializeTbSockidOffset40(t *testing.T) {
 }
 
 func TestSerializeTbFlagsOffset42(t *testing.T) {
-	b := &tBlob{TbFlags: 0x7E8F}
+	b := &TBlob{TbFlags: 0x7E8F}
 	buf := b.Serialize()
 	got := int16(binary.BigEndian.Uint16(buf[42:44]))
 	if got != 0x7E8F {
@@ -191,7 +191,7 @@ func TestSerializeTbFlagsOffset42(t *testing.T) {
 
 func TestSerializeTbReserved1Offset44(t *testing.T) {
 	const want = int32(-559038737) // 0xDEADBEEF 的 int32 表示
-	b := &tBlob{TbReserved1: want}
+	b := &TBlob{TbReserved1: want}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[44:48]))
 	if got != want {
@@ -200,7 +200,7 @@ func TestSerializeTbReserved1Offset44(t *testing.T) {
 }
 
 func TestSerializeTbReserved2Offset48(t *testing.T) {
-	b := &tBlob{TbReserved2: 0x11223344}
+	b := &TBlob{TbReserved2: 0x11223344}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[48:52]))
 	if got != 0x11223344 {
@@ -209,7 +209,7 @@ func TestSerializeTbReserved2Offset48(t *testing.T) {
 }
 
 func TestSerializeTbReserved3Offset52(t *testing.T) {
-	b := &tBlob{TbReserved3: 0x55667788}
+	b := &TBlob{TbReserved3: 0x55667788}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[52:56]))
 	if got != 0x55667788 {
@@ -219,7 +219,7 @@ func TestSerializeTbReserved3Offset52(t *testing.T) {
 
 func TestSerializeTbReserved4Offset56(t *testing.T) {
 	const want = int32(-1717657652) // 0x99AABBCC 的 int32 表示
-	b := &tBlob{TbReserved4: want}
+	b := &TBlob{TbReserved4: want}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[56:60]))
 	if got != want {
@@ -228,7 +228,7 @@ func TestSerializeTbReserved4Offset56(t *testing.T) {
 }
 
 func TestSerializeTbReserved5Offset60(t *testing.T) {
-	b := &tBlob{TbReserved5: 0x0DFFFFFF}
+	b := &TBlob{TbReserved5: 0x0DFFFFFF}
 	buf := b.Serialize()
 	got := int32(binary.BigEndian.Uint32(buf[60:64]))
 	if got != 0x0DFFFFFF {
@@ -237,17 +237,17 @@ func TestSerializeTbReserved5Offset60(t *testing.T) {
 }
 
 func TestSerializeZeroBlobAllZeroBytes(t *testing.T) {
-	b := &tBlob{}
+	b := &TBlob{}
 	buf := b.Serialize()
 	for i, v := range buf {
 		if v != 0 {
-			t.Errorf("zero tBlob buf[%d] = %d, want 0", i, v)
+			t.Errorf("zero TBlob buf[%d] = %d, want 0", i, v)
 		}
 	}
 }
 
 func TestSerializeIdempotent(t *testing.T) {
-	b := newTestBlob()
+	b := newTesTBlob()
 	buf1 := b.Serialize()
 	buf2 := b.Serialize()
 	for i := range buf1 {
@@ -258,7 +258,7 @@ func TestSerializeIdempotent(t *testing.T) {
 }
 
 func TestSerializeNegativeValues(t *testing.T) {
-	b := &tBlob{
+	b := &TBlob{
 		TbFd:     -1,
 		TbColoff: -1,
 		TbSize:   -100,
@@ -280,7 +280,7 @@ func TestSerializeNegativeValues(t *testing.T) {
 }
 
 // ============================================================
-// readBlob
+// ReadBlob
 // ============================================================
 
 func TestReadBlobTooShort(t *testing.T) {
@@ -294,9 +294,9 @@ func TestReadBlobTooShort(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := readBlob(tt.data)
+			_, err := ReadBlob(tt.data)
 			if err == nil {
-				t.Errorf("readBlob(%d bytes) should return error", len(tt.data))
+				t.Errorf("ReadBlob(%d bytes) should return error", len(tt.data))
 			}
 		})
 	}
@@ -304,25 +304,25 @@ func TestReadBlobTooShort(t *testing.T) {
 
 func TestReadBlobExactSize(t *testing.T) {
 	buf := make([]byte, BLOB_SIZE)
-	_, err := readBlob(buf)
+	_, err := ReadBlob(buf)
 	if err != nil {
-		t.Errorf("readBlob(64 bytes all zero) error = %v", err)
+		t.Errorf("ReadBlob(64 bytes all zero) error = %v", err)
 	}
 }
 
 func TestReadBlobLargerThanMinimum(t *testing.T) {
 	buf := make([]byte, 128) // 超过 64 字节，应成功
-	_, err := readBlob(buf)
+	_, err := ReadBlob(buf)
 	if err != nil {
-		t.Errorf("readBlob(128 bytes) error = %v", err)
+		t.Errorf("ReadBlob(128 bytes) error = %v", err)
 	}
 }
 
 func TestReadBlobZeroDataAllFieldsZero(t *testing.T) {
 	buf := make([]byte, BLOB_SIZE)
-	b, err := readBlob(buf)
+	b, err := ReadBlob(buf)
 	if err != nil {
-		t.Fatalf("zero readBlob() error = %v", err)
+		t.Fatalf("zero ReadBlob() error = %v", err)
 	}
 	if b.TbFd != 0 || b.TbPadding != 0 || b.TbColoff != 0 ||
 		b.TbTblspace != 0 || b.TbStart != 0 || b.TbEnd != 0 ||
@@ -334,7 +334,7 @@ func TestReadBlobZeroDataAllFieldsZero(t *testing.T) {
 }
 
 func TestReadBlobFieldMapping(t *testing.T) {
-	// 逐字段写入特征值，校验 readBlob 读取正确
+	// 逐字段写入特征值，校验 ReadBlob 读取正确
 	buf := make([]byte, BLOB_SIZE)
 	binary.BigEndian.PutUint16(buf[0:], 0x0101)      // TbFd
 	binary.BigEndian.PutUint16(buf[2:], 0x0202)      // TbPadding
@@ -356,9 +356,9 @@ func TestReadBlobFieldMapping(t *testing.T) {
 	binary.BigEndian.PutUint32(buf[56:], 0x44444444) // TbReserved4
 	binary.BigEndian.PutUint32(buf[60:], 0x55555555) // TbReserved5
 
-	b, err := readBlob(buf)
+	b, err := ReadBlob(buf)
 	if err != nil {
-		t.Fatalf("mapping readBlob() error = %v", err)
+		t.Fatalf("mapping ReadBlob() error = %v", err)
 	}
 
 	checks := []struct {
@@ -394,16 +394,16 @@ func TestReadBlobFieldMapping(t *testing.T) {
 }
 
 // ============================================================
-// Serialize → readBlob 往返（Round-trip）
+// Serialize → ReadBlob 往返（Round-trip）
 // ============================================================
 
 func TestSerializeReadBlobRoundTrip(t *testing.T) {
-	original := newTestBlob()
+	original := newTesTBlob()
 	buf := original.Serialize()
 
-	restored, err := readBlob(buf)
+	restored, err := ReadBlob(buf)
 	if err != nil {
-		t.Fatalf("trip readBlob() error = %v", err)
+		t.Fatalf("trip ReadBlob() error = %v", err)
 	}
 
 	checks := []struct {
@@ -439,16 +439,16 @@ func TestSerializeReadBlobRoundTrip(t *testing.T) {
 }
 
 func TestSerializeReadBlobRoundTripNegativeFields(t *testing.T) {
-	original := &tBlob{
+	original := &TBlob{
 		TbFd:     -1,
 		TbColoff: -999,
 		TbSize:   -1,
 		TbEnd:    -2048,
 	}
 	buf := original.Serialize()
-	restored, err := readBlob(buf)
+	restored, err := ReadBlob(buf)
 	if err != nil {
-		t.Fatalf("neg readBlob() error = %v", err)
+		t.Fatalf("neg ReadBlob() error = %v", err)
 	}
 	if restored.TbFd != original.TbFd {
 		t.Errorf("TbFd round-trip: got %d, want %d", restored.TbFd, original.TbFd)
@@ -465,18 +465,18 @@ func TestSerializeReadBlobRoundTripNegativeFields(t *testing.T) {
 }
 
 // ============================================================
-// tBlob.IsNull
+// TBlob.IsNull
 // ============================================================
 
 func TestIsNullWhenBlobNullFlagSet(t *testing.T) {
-	b := &tBlob{TbFlags: int16(constants.BLOB_NULL)}
+	b := &TBlob{TbFlags: int16(constants.BLOB_NULL)}
 	if !b.IsNull() {
 		t.Error("IsNull() should return true when BLOB_NULL flag is set")
 	}
 }
 
 func TestIsNullWhenFlagsZero(t *testing.T) {
-	b := &tBlob{TbFlags: 0}
+	b := &TBlob{TbFlags: 0}
 	if b.IsNull() {
 		t.Error("IsNull() should return false when TbFlags = 0")
 	}
@@ -484,7 +484,7 @@ func TestIsNullWhenFlagsZero(t *testing.T) {
 
 func TestIsNullWhenOtherFlagSet(t *testing.T) {
 	// 设置非 BLOB_NULL 的其他位，不应判断为 NULL
-	b := &tBlob{TbFlags: ^int16(constants.BLOB_NULL)}
+	b := &TBlob{TbFlags: ^int16(constants.BLOB_NULL)}
 	if b.IsNull() {
 		t.Errorf("IsNull() should return false when BLOB_NULL bit is not set, TbFlags=0x%x", b.TbFlags)
 	}
@@ -492,7 +492,7 @@ func TestIsNullWhenOtherFlagSet(t *testing.T) {
 
 func TestIsNullWhenBlobNullAndOtherFlagsSet(t *testing.T) {
 	// BLOB_NULL 与其他位同时置位，仍应为 NULL
-	b := &tBlob{TbFlags: int16(constants.BLOB_NULL) | 0x00FF}
+	b := &TBlob{TbFlags: int16(constants.BLOB_NULL) | 0x00FF}
 	if !b.IsNull() {
 		t.Error("IsNull() should return true when BLOB_NULL bit is among other set bits")
 	}
@@ -514,7 +514,7 @@ func TestIsNullTableDriven(t *testing.T) {
 	// 注：最后一条仅在 BLOB_NULL != 0 时成立
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := &tBlob{TbFlags: tt.flags}
+			b := &TBlob{TbFlags: tt.flags}
 			got := b.IsNull()
 			if got != tt.wantNull {
 				t.Errorf("IsNull() = %v, want %v (flags=0x%x, BLOB_NULL=0x%x)",
@@ -525,12 +525,12 @@ func TestIsNullTableDriven(t *testing.T) {
 }
 
 // ============================================================
-// readBlob 错误信息质量
+// ReadBlob 错误信息质量
 // ============================================================
 
 func TestReadBlobErrorContainsSize(t *testing.T) {
 	data := make([]byte, 10)
-	_, err := readBlob(data)
+	_, err := ReadBlob(data)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

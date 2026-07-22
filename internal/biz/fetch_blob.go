@@ -8,28 +8,30 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type FetchBlob struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewFetchBlob(conn util.Transport) *FetchBlob {
+func NewFetchBlob(conn transport.Transport) *FetchBlob {
 	return &FetchBlob{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("fetch_blob_handle"),
 	}
 }
 
-// blob + eof
 func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
-	resp, err := f.Executor.Execute(
+	resp, err := f.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewFetchBlobMsg(blobHeader),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("fetch_blob_handle", util.KindProtocol, "failed to execute pipeline", err)
+		return nil, f.op.Wrap(util.KindProtocol, "failed to execute pipeline", err)
 	}
 
 	var blobResp *protocol.BlobResponse
@@ -42,7 +44,7 @@ func (f *FetchBlob) Handle(stmtID uint16, blobHeader []byte) ([]byte, error) {
 		}
 	}
 	if blobResp == nil {
-		return nil, util.New("fetch_blob_handle", util.KindTypeMismatch, "no blob response")
+		return nil, f.op.New(util.KindTypeMismatch, "no blob response")
 	}
 
 	return blobResp.Data, nil

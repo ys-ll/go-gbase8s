@@ -2,13 +2,14 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package util
+package typeconv
 
 import (
 	"strings"
 	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
+	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 const fracStart = 11
@@ -262,7 +263,7 @@ func (g *gDateTime) FillTemplate(value string) (t time.Time, err error) {
 		if len(fieldValue) < fieldLen {
 			fieldValue = strings.Repeat("0", fieldLen-len(fieldValue)) + fieldValue
 		} else if len(fieldValue) > fieldLen {
-			err = Newf("date_fill_template", KindData, "field %d too long: %s", i, fieldValue)
+			err = util.NewErrorf("date_fill_template", util.KindData, "field %d too long: %s", i, fieldValue)
 			return
 		}
 		copy(template[fields[i].start:fields[i].start+fieldLen], fieldValue)
@@ -301,7 +302,7 @@ func (g *gDate) ParseDateToString(b []byte) string {
 	}
 	n := int32(b[0])<<24 | int32(b[1])<<16 | int32(b[2])<<8 | int32(b[3])
 	date := g.baseDate.AddDate(0, 0, int(n))
-	return date.Format(constants.LayoutDate)
+	return date.Format(time.DateOnly)
 }
 
 // 儒略日算法 历史上日期不一定是连续的

@@ -10,6 +10,8 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -23,12 +25,13 @@ func NewDescribeResp() *describeResponse {
 	}
 }
 
-func (d *describeResponse) DecodeMsg(conn util.Transport) (*protocol.DescResponse, error) {
+func (d *describeResponse) DecodeMsg(conn transport.Transport) (*protocol.DescResponse, error) {
 	// tupleSize 文档上不对吧 应该也是4猜对吧  32k
 	// 一次性读取固定头部字段: [sqType(2)]+ stmtType(2) + stmtID(2) + eCost(4) + tupleSize(4) + output(2) + tableSize(4) = 18字节
 	headerBuf, err := conn.ReadN(18)
+	op := util.Op("decode_describe")
 	if err != nil {
-		return nil, util.Wrap("decode_describe", util.KindIO, "failed to read describe response header", err)
+		return nil, op.Wrap(util.KindIO, "failed to read describe response header", err)
 	}
 
 	resp := &protocol.DescResponse{
@@ -44,24 +47,25 @@ func (d *describeResponse) DecodeMsg(conn util.Transport) (*protocol.DescRespons
 	if resp.Output > 0 {
 		data, err := getPrintFields(conn, resp.Output, resp.TableSize)
 		if err != nil {
-			return nil, util.Wrap("decode_describe", util.KindIO, "failed to get print fields", err)
+			return nil, op.Wrap(util.KindIO, "failed to get print fields", err)
 		}
 		resp.Fields = data
 	}
 	return resp, nil
 }
 
-func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]protocol.DescFieldInfo, error) {
+func getPrintFields(conn transport.Transport, fieldCnt uint16, nameTotal uint32) ([]protocol.DescFieldInfo, error) {
 	if fieldCnt == 0 {
 		return []protocol.DescFieldInfo{}, nil
 	}
+	op := util.Op("get_print_fields")
 
 	resField := make([]protocol.DescFieldInfo, fieldCnt)
 	for i := 0; i < int(fieldCnt); i++ {
 		// 计算字段描述数据总长度: 每个字段包含 fieldIdx(4) + fieldOffset(4) + fieldType(2) + (extended) + fieldLen(4)
 		fieldsDescBuf, err := conn.ReadN(10)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read fields description", err)
+			return nil, op.Wrap(util.KindIO, "failed to read fields description", err)
 		}
 		resField[i] = protocol.DescFieldInfo{
 			Idx:    binary.BigEndian.Uint32(fieldsDescBuf[0:4]),
@@ -69,17 +73,17 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 			Type:   binary.BigEndian.Uint16(fieldsDescBuf[8:10]),
 		}
 
-		if !constants.IsSimpleType(int(resField[i].Type)) {
+		if !typeconv.IsSimpleType(int(resField[i].Type)) {
 			ext, err := getTypeExtInfo(conn)
 			if err != nil {
-				return nil, util.Wrap("get_print_fields", util.KindIO, "failed to get extType info", err)
+				return nil, op.Wrap(util.KindIO, "failed to get extType info", err)
 			}
 			resField[i].ExtInfo = ext
 		}
 
 		lenBuf, err := conn.ReadN(4)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read field length", err)
+			return nil, op.Wrap(util.KindIO, "failed to read field length", err)
 		}
 		resField[i].Len = binary.BigEndian.Uint32(lenBuf)
 
@@ -100,7 +104,7 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 	for k, v := range offsetArr {
 		fieldName, err := conn.ReadN(int(v))
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read field name", err)
+			return nil, op.Wrap(util.KindIO, "failed to read field name", err)
 		}
 		resField[k].Name = strings.TrimRight(string(fieldName), "\x00")
 	}
@@ -108,46 +112,47 @@ func getPrintFields(conn util.Transport, fieldCnt uint16, nameTotal uint32) ([]p
 	if nameTotal%2 != 0 {
 		_, err := conn.ReadN(1)
 		if err != nil {
-			return nil, util.Wrap("get_print_fields", util.KindIO, "failed to read padding byte", err)
+			return nil, op.Wrap(util.KindIO, "failed to read padding byte", err)
 		}
 	}
 	return resField, nil
 }
 
-func getTypeExtInfo(conn util.Transport) (protocol.DescExtInfo, error) {
+func getTypeExtInfo(conn transport.Transport) (protocol.DescExtInfo, error) {
+	op := util.Op("get_type_ext_info")
 	var result protocol.DescExtInfo
 	// 复杂类型，举例：扩展ID(4) + ownerNameLen(2) + ownerName + extTypeNameLen(2) + extTypeName + ... + Len(4)
 	extIDBuf, err := conn.ReadN(4) // 扩展ID
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extID", err)
+		return result, op.Wrap(util.KindIO, "failed to read extID", err)
 	}
 	extID := binary.BigEndian.Uint32(extIDBuf)
 
-	ownerName, err := util.ReadLenPrefixedStringBy2(conn)
+	ownerName, err := transport.ReadLenPrefixedStringBy2(conn)
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
+		return result, op.Wrap(util.KindIO, "failed to read ownerName", err)
 	}
 
-	extTypeName, err := util.ReadLenPrefixedStringBy2(conn)
+	extTypeName, err := transport.ReadLenPrefixedStringBy2(conn)
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read extTypeName", err)
+		return result, op.Wrap(util.KindIO, "failed to read extTypeName", err)
 	}
 
 	passByRefFlagBuf, err := conn.ReadN(2) // Pass By Reference Flag
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Pass By Reference Flag", err)
+		return result, op.Wrap(util.KindIO, "failed to read Pass By Reference Flag", err)
 	}
 	passByRefFlag := binary.BigEndian.Uint16(passByRefFlagBuf)
 
 	alignmentBuf, err := conn.ReadN(2) // Alignment
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Alignment", err)
+		return result, op.Wrap(util.KindIO, "failed to read Alignment", err)
 	}
 	alignment := binary.BigEndian.Uint16(alignmentBuf)
 
 	sourceTypeBuf, err := conn.ReadN(4) // Source Type for Distinct Type
 	if err != nil {
-		return result, util.Wrap("get_type_ext_info", util.KindIO, "failed to read Source Type for Distinct Type", err)
+		return result, op.Wrap(util.KindIO, "failed to read Source Type for Distinct Type", err)
 	}
 	sourceType := binary.BigEndian.Uint32(sourceTypeBuf)
 

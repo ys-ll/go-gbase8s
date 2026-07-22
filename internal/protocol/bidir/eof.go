@@ -8,7 +8,7 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 type eof struct {
@@ -19,7 +19,7 @@ func NewEof() *eof {
 	return &eof{BaseMessage: base.BaseMessage{SQType: constants.SQ_EOT}}
 }
 
-func (e *eof) DecodeMsg(conn util.Transport) (*protocol.NilLogField, error) {
+func (e *eof) DecodeMsg(conn transport.Transport) (*protocol.NilLogField, error) {
 	res := &protocol.NilLogField{Name: constants.SQ_EOT.String()}
 	return res, nil
 }

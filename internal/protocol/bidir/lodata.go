@@ -10,7 +10,12 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
+)
+
+const (
+	rwBufSize = 32000 // 最大读/写缓冲区大小
 )
 
 type lodata struct {
@@ -30,7 +35,7 @@ func NewLodata(optype, lofd int16, data []byte) *lodata {
 		opType:    optype,
 		lofd:      lofd,
 		totalSize: int32(len(data)),
-		chunkSize: constants.RwBufSize,
+		chunkSize: rwBufSize,
 		offset:    0,
 		data:      data,
 	}
@@ -42,34 +47,34 @@ func NewLodataByCn(optype, lofd int16, totalSize int32) *lodata {
 		opType:    optype,
 		lofd:      lofd,
 		totalSize: totalSize,
-		chunkSize: constants.RwBufSize,
+		chunkSize: rwBufSize,
 		offset:    0,
 	}
 }
 
 func (l *lodata) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	const newConst = "encode_getroutine_type"
-	if err := util.WriteUShort(&buf, uint16(l.sqType)); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol sqtype", err)
+	op := util.Op("encode_getroutine_type")
+	if err := transport.WriteUShort(&buf, uint16(l.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol sqtype", err)
 	}
-	if err := util.WriteShort(&buf, l.opType); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol optype", err)
+	if err := transport.WriteShort(&buf, l.opType); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol optype", err)
 	}
-	if err := util.WriteShort(&buf, l.lofd); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol lofd", err)
+	if err := transport.WriteShort(&buf, l.lofd); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol lofd", err)
 	}
-	if err := util.WriteInt(&buf, l.totalSize); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol tsize", err)
+	if err := transport.WriteInt(&buf, l.totalSize); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol tsize", err)
 	}
-	if err := util.WriteShort(&buf, l.chunkSize); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol chunkszie", err)
+	if err := transport.WriteShort(&buf, l.chunkSize); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol chunkszie", err)
 	}
-	if err := util.WriteInt64AsGbInt8(&buf, l.offset); err != nil {
-		return nil, util.Wrap(newConst, util.KindIO, "failed to write protocol offset", err)
+	if err := transport.WriteInt64AsGbInt8(&buf, l.offset); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol offset", err)
 	}
-	if err := util.WriteShort(&buf, l.whence); err != nil {
-		return nil, util.Wrap("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
+	if err := transport.WriteShort(&buf, l.whence); err != nil {
+		return nil, util.WrapError("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
 	}
 
 	switch l.opType {
@@ -80,15 +85,15 @@ func (l *lodata) EncodeMsg() ([]byte, error) {
 			data := l.data
 			for len(data) > 0 {
 				batchSize := len(data)
-				if batchSize > constants.RwBufSize {
-					batchSize = constants.RwBufSize
+				if batchSize > rwBufSize {
+					batchSize = rwBufSize
 				}
 				currentBatch := data[:batchSize]
-				if err := util.WriteShort(&buf, int16(len(currentBatch))); err != nil {
-					return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch size", err)
+				if err := transport.WriteShort(&buf, int16(len(currentBatch))); err != nil {
+					return nil, util.WrapError("encode_lodata", util.KindIO, "failed to write batch size", err)
 				}
-				if _, err := util.WriteBytes(&buf, currentBatch); err != nil {
-					return nil, util.Wrap("encode_lodata", util.KindIO, "failed to write batch data", err)
+				if _, err := transport.WriteBytes(&buf, currentBatch); err != nil {
+					return nil, util.WrapError("encode_lodata", util.KindIO, "failed to write batch data", err)
 				}
 				if len(data) <= batchSize && len(currentBatch)%2 != 0 {
 					buf.WriteByte(0x00) // 补齐一个空格字符
@@ -96,13 +101,13 @@ func (l *lodata) EncodeMsg() ([]byte, error) {
 				data = data[batchSize:]
 			}
 		} else {
-			util.WriteUShort(&buf, 0x00)
+			transport.WriteUShort(&buf, 0x00)
 		}
 	}
 	return buf.Bytes(), nil
 }
-func (l *lodata) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return l.sqType.String(), []protocol.PacketAttribute{
+func (l *lodata) PacketAttributes() (string, []transport.PacketAttribute) {
+	return l.sqType.String(), []transport.PacketAttribute{
 		{Key: "OpType", Value: l.opType},
 		{Key: "Lofd", Value: l.lofd},
 		{Key: "TotalSize", Value: l.totalSize},
@@ -119,13 +124,13 @@ func NewLodataResp() *lodataResponse {
 	return &lodataResponse{}
 }
 
-func (l *lodataResponse) DecodeMsg(conn util.Transport) (*protocol.LodataResponse, error) {
+func (l *lodataResponse) DecodeMsg(conn transport.Transport) (*protocol.LodataResponse, error) {
 	resp := &protocol.LodataResponse{
 		SqType: constants.SQ_LODATA,
 	}
 	opTypeByte, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_getroutine_response", util.KindIO, "failed to read handle", err)
+		return nil, util.WrapError("decode_getroutine_response", util.KindIO, "failed to read handle", err)
 	}
 	opType := binary.BigEndian.Uint16(opTypeByte)
 	resp.OpType = opType

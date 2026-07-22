@@ -35,17 +35,17 @@ func (m *mockTransport) Unread(b []byte) error         { return nil }
 //
 
 func TestNewASF(t *testing.T) {
-	a := NewASF(nil)
+	a := NewASF(nil, asf.PF{})
 
 	if a == nil {
 		t.Fatal("nil")
 	}
 
-	if a.SL == nil {
+	if a.sl == nil {
 		t.Fatal("SL nil")
 	}
 
-	if a.Conn != nil {
+	if a.conn != nil {
 		t.Fatal("expected nil conn")
 	}
 }
@@ -67,9 +67,9 @@ func TestASFHandle(t *testing.T) {
 
 	t.Run("pf_encode_error", func(t *testing.T) {
 		a := &ASF{
-			Conn: &mockTransport{},
-			SL:   &asf.SL{},
-			PF:   asf.PF{},
+			conn: &mockTransport{},
+			sl:   &asf.SL{},
+			pf:   asf.PF{},
 		}
 
 		err := a.Handle()
@@ -80,9 +80,9 @@ func TestASFHandle(t *testing.T) {
 
 	t.Run("write_message_error", func(t *testing.T) {
 		a := &ASF{
-			Conn: &mockTransport{},
-			SL:   &asf.SL{},
-			PF:   asf.PF{},
+			conn: &mockTransport{},
+			sl:   &asf.SL{},
+			pf:   asf.PF{},
 		}
 
 		err := a.Handle()
@@ -94,11 +94,9 @@ func TestASFHandle(t *testing.T) {
 	t.Run("sl_decode_error", func(t *testing.T) {
 		// 注意：这里需要你 SL 支持 mock（否则测不到）
 		a := &ASF{
-			Conn: &mockTransport{},
-			SL:   &asf.SL{
-				// 如果 SL 支持注入 decode error 就填
-			},
-			PF: asf.PF{},
+			conn: &mockTransport{},
+			sl:   &asf.SL{},
+			pf:   asf.PF{},
 		}
 
 		err := a.Handle()
@@ -109,9 +107,9 @@ func TestASFHandle(t *testing.T) {
 
 	t.Run("pf_decode_error", func(t *testing.T) {
 		a := &ASF{
-			Conn: &mockTransport{},
-			SL:   &asf.SL{},
-			PF:   asf.PF{},
+			conn: &mockTransport{},
+			sl:   &asf.SL{},
+			pf:   asf.PF{},
 		}
 
 		err := a.Handle()

@@ -7,28 +7,30 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Close struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewClose(conn util.Transport) *Close {
+func NewClose(conn transport.Transport) *Close {
 	return &Close{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("close_handle"),
 	}
 }
 
-// eof
 func (c *Close) Handle(stmtID uint16) error {
-	err := c.Executor.ExecuteSimple(
+	err := c.executor.ExecuteSimple(
 		cs.NewIdMsg(stmtID),
 		cs.NewCloseMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("close_handle", util.KindProtocol, "failed to execute close statement", err)
+		return c.op.Wrap(util.KindProtocol, "failed to execute close statement", err)
 	}
 	return nil
 }

@@ -74,17 +74,17 @@ func TestParseDSN(t *testing.T) {
 		{
 			name:    "empty dsn",
 			dsn:     "",
-			wantErr: "DSN string cannot be empty",
+			wantErr: "invalid DSN: string cannot be empty",
 		},
 		{
 			name:    "invalid dsn",
 			dsn:     "://:::",
-			wantErr: "invalid DSN format",
+			wantErr: " invalid DSN: parse URL failed",
 		},
 		{
 			name:    "missing addr",
 			dsn:     "gbase8s:///testdb",
-			wantErr: "missing addr",
+			wantErr: "invalid DSN: missing target address",
 		},
 		{
 			name: "basic success",
@@ -124,7 +124,7 @@ func TestParseDSN(t *testing.T) {
 				"timeout=5s&" +
 				"readTimeout=2s&" +
 				"writeTimeout=1s&" +
-				"gbug=true&" +
+				"wiretrace=true&" +
 				"lockModeWait=10",
 			check: func(t *testing.T, cfg *Config) {
 				if cfg.Sqlmode != "mysql" {
@@ -147,7 +147,7 @@ func TestParseDSN(t *testing.T) {
 					t.Fatalf("unexpected write timeout: %v", cfg.WriteTimeout)
 				}
 
-				if !cfg.EnableLog {
+				if !cfg.WireTrace {
 					t.Fatal("expected gbug=true")
 				}
 
@@ -176,12 +176,12 @@ func TestParseDSN(t *testing.T) {
 		{
 			name:    "invalid params",
 			dsn:     fmt.Sprintf("gbase8s://%s:%s@127.0.0.1/testdb?parseTime=abc", testUser, testPwd),
-			wantErr: "failed to parse DSN parameters",
+			wantErr: "invalid DSN parameter",
 		},
 		{
 			name:    "sqlhostfile parse failed",
 			dsn:     "gbase8s:///testdb?sqlhostfile=notfound",
-			wantErr: "failed to parse SQLHOST file",
+			wantErr: "no such file or directory",
 		},
 		{
 			name: "without password",
@@ -235,32 +235,32 @@ func TestParseParams(t *testing.T) {
 		{
 			name:    "invalid parsetime",
 			params:  "parseTime=abc",
-			wantErr: "invalid parsetime value",
+			wantErr: "invalid DSN parameter: invalid 'parseTime'",
 		},
 		{
 			name:    "invalid timeout",
 			params:  "timeout=abc",
-			wantErr: "invalid timeout value",
+			wantErr: "invalid 'timeout' duration",
 		},
 		{
 			name:    "invalid readtimeout",
 			params:  "readTimeout=abc",
-			wantErr: "invalid readtimeout value",
+			wantErr: "invalid 'readTimeout' duration",
 		},
 		{
 			name:    "invalid writetimeout",
 			params:  "writeTimeout=abc",
-			wantErr: "invalid writetimeout value",
+			wantErr: "invalid 'writeTimeout' duration",
 		},
 		{
-			name:    "invalid gbug",
-			params:  "gbug=abc",
-			wantErr: "invalid gbug value",
+			name:    "invalid wiretrace",
+			params:  "wiretrace=abc",
+			wantErr: "invalid 'wiretrace' value",
 		},
 		{
 			name:    "invalid lockmodewait",
 			params:  "lockModeWait=abc",
-			wantErr: "invalid lockmodewait value",
+			wantErr: "invalid 'lockModeWait' integer",
 		},
 		{
 			name:   "custom param",
@@ -305,32 +305,32 @@ func TestParseParams(t *testing.T) {
 		{
 			name:    "invalid query escape",
 			params:  "sqlmode=%",
-			wantErr: "invalid sqlmode encoding",
+			wantErr: "unescape 'sqlmode' failed",
 		},
 		{
 			name:    "invalid protocol escape",
 			params:  "protocol=%",
-			wantErr: "invalid protocol encoding",
+			wantErr: "unescape 'protocol' failed",
 		},
 		{
 			name:    "invalid gbasedbtserver escape",
 			params:  "gbasedbtserver=%",
-			wantErr: "invalid gbasedbtserver encoding",
+			wantErr: "unescape 'gbasedbtserver' failed",
 		},
 		{
 			name:    "invalid sqlhostfile escape",
 			params:  "sqlhostfile=%",
-			wantErr: "invalid sqlhostfile encoding",
+			wantErr: "unescape 'sqlhostfile' failed",
 		},
 		{
 			name:    "invalid custom param escape",
 			params:  "abc=%",
-			wantErr: "invalid abc encoding",
+			wantErr: "unescape custom parameter",
 		},
 		{
 			name:    "lockmodewait decode error",
 			params:  "lockModeWait=%",
-			wantErr: "invalid lockmodewait value",
+			wantErr: "unescape 'lockModeWait' failed",
 		},
 		{
 			name:   "empty kv",
@@ -517,7 +517,7 @@ invalid
 			t.Fatal("jt expected error")
 		}
 
-		if !strings.Contains(err.Error(), "no valid host and port found") {
+		if !strings.Contains(err.Error(), "invalid SQLHOST configuration") {
 			t.Fatalf("ht unexpected err: %v", err)
 		}
 	})
@@ -529,8 +529,44 @@ invalid
 			t.Fatal("vb expected error")
 		}
 
-		if !strings.Contains(err.Error(), "error reading SQLHOST file") {
+		if !strings.Contains(err.Error(), "invalid SQLHOST configuration") {
 			t.Fatalf("vm unexpected err: %v", err)
 		}
 	})
+}
+
+func TestReadBool(t *testing.T) {
+	tests := []struct {
+		input     string
+		wantValue bool
+		wantValid bool
+	}{
+		{"1", true, true},
+		{"true", true, true},
+		{"TRUE", true, true},
+		{"True", true, true},
+
+		{"0", false, true},
+		{"false", false, true},
+		{"FALSE", false, true},
+		{"False", false, true},
+
+		{"", false, false},
+		{"abc", false, false},
+		{"yes", false, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			gotValue, gotValid := readBool(tt.input)
+
+			if gotValue != tt.wantValue {
+				t.Fatalf("value: want %v got %v", tt.wantValue, gotValue)
+			}
+
+			if gotValid != tt.wantValid {
+				t.Fatalf("valid: want %v got %v", tt.wantValid, gotValid)
+			}
+		})
+	}
 }

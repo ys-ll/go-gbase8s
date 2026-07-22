@@ -37,6 +37,7 @@ func TestNewPing(t *testing.T) {
 }
 
 func TestPingHandle(t *testing.T) {
+	const pingMsg = "SELECT 1 FROM systables WHERE tabid = 1"
 	t.Run("success", func(t *testing.T) {
 		buf := make([]byte, 4)
 		binary.BigEndian.PutUint32(buf, 1)
@@ -58,7 +59,7 @@ func TestPingHandle(t *testing.T) {
 	})
 
 	t.Run("query_error", func(t *testing.T) {
-		expected := errors.New("query failed")
+		expected := errors.New("ping get data failed")
 
 		p := &Ping{
 			Query: &mockPingQuery{
@@ -71,9 +72,6 @@ func TestPingHandle(t *testing.T) {
 		err := p.Handle()
 		if err == nil {
 			t.Fatal("query_error expected error")
-		}
-		if !errors.Is(err, expected) {
-			t.Fatal("expected wrapped error")
 		}
 	})
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 // ---------------------------------------------------------------------------
@@ -100,7 +100,7 @@ func (m *mockMsg) EncodeMsg() ([]byte, error) { return m.encoded, m.encErr }
 
 // Stub for protocol.PacketLoggable — fill in real method names if different.
 // Common patterns: LogString() string  /  PacketName() string  /  String() string
-func (m *mockMsg) PacketAttributes() (string, []protocol.PacketAttribute) { return "mockMsg", nil }
+func (m *mockMsg) PacketAttributes() (string, []transport.PacketAttribute) { return "mockMsg", nil }
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -135,8 +135,8 @@ func TestNewPipeline(t *testing.T) {
 		if p.buf == nil {
 			t.Fatal("buf should be non-nil")
 		}
-		if cap(p.buf) != DefaultBufferSize {
-			t.Fatalf("expected cap %d, got %d", DefaultBufferSize, cap(p.buf))
+		if cap(p.buf) != defaultPipeBufSize {
+			t.Fatalf("expected cap %d, got %d", defaultPipeBufSize, cap(p.buf))
 		}
 		if len(p.buf) != 0 {
 			t.Fatalf("expected len 0, got %d", len(p.buf))

@@ -4,7 +4,7 @@ stages:
   - build
 
 variables:
-  GO_VERSION: "1.18"
+  GO_VERSION: "1.19"
 
 check:
   stage: check
@@ -16,6 +16,8 @@ check:
 test:
   stage: test
   image: golang:${GO_VERSION}
+  tags:
+    - docker_go
   script:
     - mkdir -p treport
     - make test-report > treport/test-report.txt 2>&1
@@ -27,6 +29,8 @@ test:
 build:
   stage: build
   image: golang:${GO_VERSION}
+  tags:
+    - docker_go
   script:
     - VERSION=$(git describe --tags --always)
     - mkdir -p dist

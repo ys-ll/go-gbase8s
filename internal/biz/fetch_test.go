@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 // ---------------- mock ----------------
@@ -30,7 +30,7 @@ func (m *mockExecutor) ExecuteSimple(msgs ...Message) error {
 // ---------------- tests ----------------
 
 func TestNewFetch(t *testing.T) {
-	var conn util.Transport = &mockTransport{}
+	var conn transport.Transport = &mockTransport{}
 
 	f := NewFetch(conn)
 
@@ -38,7 +38,7 @@ func TestNewFetch(t *testing.T) {
 		t.Fatal("nil")
 	}
 
-	if f.Executor == nil {
+	if f.executor == nil {
 		t.Fatal("executor nil")
 	}
 }
@@ -57,14 +57,14 @@ func TestFetchHandle(t *testing.T) {
 	tests := []tc{
 		{
 			name:    "nil desc",
-			f:       &Fetch{Executor: &mockExecutor{}},
+			f:       &Fetch{executor: &mockExecutor{}},
 			desc:    nil,
 			wantErr: true,
 		},
 		{
 			name: "executor error",
 			f: &Fetch{
-				Executor: &mockExecutor{
+				executor: &mockExecutor{
 					err: errors.New("x"),
 				},
 			},
@@ -77,7 +77,7 @@ func TestFetchHandle(t *testing.T) {
 		{
 			name: "no tuple response",
 			f: &Fetch{
-				Executor: &mockExecutor{
+				executor: &mockExecutor{
 					resp: []any{"x"},
 				},
 			},
@@ -90,7 +90,7 @@ func TestFetchHandle(t *testing.T) {
 		{
 			name: "tuple list nil tuples",
 			f: &Fetch{
-				Executor: &mockExecutor{
+				executor: &mockExecutor{
 					resp: []any{
 						&protocol.TupleList{Tuples: nil},
 					},
@@ -105,7 +105,7 @@ func TestFetchHandle(t *testing.T) {
 		{
 			name: "tuple list ok",
 			f: &Fetch{
-				Executor: &mockExecutor{
+				executor: &mockExecutor{
 					resp: []any{
 						&protocol.TupleList{
 							Tuples: []*protocol.TupleResponse{
@@ -125,7 +125,7 @@ func TestFetchHandle(t *testing.T) {
 		{
 			name: "mixed responses tuple not first",
 			f: &Fetch{
-				Executor: &mockExecutor{
+				executor: &mockExecutor{
 					resp: []any{
 						"noise",
 						&protocol.TupleList{

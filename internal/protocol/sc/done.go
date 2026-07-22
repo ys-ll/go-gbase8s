@@ -9,6 +9,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,11 +20,11 @@ func NewDoneResp() *doneResponse {
 	return &doneResponse{}
 }
 
-func (d *doneResponse) DecodeMsg(conn util.Transport) (*protocol.DoneResponse, error) {
+func (d *doneResponse) DecodeMsg(conn transport.Transport) (*protocol.DoneResponse, error) {
 	// 一次性读取所有字段：[sqType(2)] + warningCode(2) + rows(4) + rowid(4) + serial(4)
 	buf, err := conn.ReadN(14)
 	if err != nil {
-		return nil, util.Wrap("decode_done", util.KindIO, "failed to read done response data", err)
+		return nil, util.WrapError("decode_done", util.KindIO, "failed to read done response data", err)
 	}
 	resp := &protocol.DoneResponse{
 		SqType:      constants.SQ_DONE,

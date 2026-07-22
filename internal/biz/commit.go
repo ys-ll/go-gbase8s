@@ -7,27 +7,30 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Commit struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewCommit(conn util.Transport) *Commit {
+func NewCommit(conn transport.Transport) *Commit {
 	return &Commit{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("commit_handle"),
 	}
 }
 
-// xactstat + eof
 func (c *Commit) Handle() error {
-	err := c.Executor.ExecuteSimple(
+	err := c.executor.ExecuteSimple(
 		cs.NewCmmtworkMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("commit_handle", util.KindProtocol, "failed to execute commit transaction", err)
+		return c.op.Wrap(util.KindProtocol, "failed to execute commit transaction", err)
+
 	}
 	return nil
 }

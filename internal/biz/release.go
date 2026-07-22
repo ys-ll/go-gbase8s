@@ -7,28 +7,30 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Release struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewRelease(conn util.Transport) *Release {
+func NewRelease(conn transport.Transport) *Release {
 	return &Release{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("release_handle"),
 	}
 }
 
-// eof
 func (r *Release) Handle(stmtID uint16) error {
-	err := r.Executor.ExecuteSimple(
+	err := r.executor.ExecuteSimple(
 		cs.NewIdMsg(stmtID),
 		cs.NewReleaseMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("release_handle", util.KindProtocol, "failed to execute release", err)
+		return r.op.Wrap(util.KindProtocol, "failed to execute release", err)
 	}
 	return nil
 }

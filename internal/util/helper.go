@@ -43,7 +43,6 @@ func CompressWhitespace(s string) string {
 
 func TruncateAny(v any, maxLen int) string {
 	s := fmt.Sprintf("%v", v)
-	// 安全处理：maxLen 小于等于 0，直接返回原字符串，不截断
 	if maxLen <= 0 {
 		return s
 	}

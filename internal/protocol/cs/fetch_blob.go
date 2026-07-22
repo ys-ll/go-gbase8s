@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -26,15 +26,16 @@ func NewFetchBlobMsg(blobHeader []byte) *fetchBlobMessage {
 
 func (f *fetchBlobMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(f.sqType)); err != nil {
-		return nil, util.Wrap("encode_fetch_blob", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_fetch_blob")
+	if err := transport.WriteUShort(&buf, uint16(f.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if _, err := util.WriteBytes(&buf, f.headerBuffer); err != nil {
-		return nil, util.Wrap("encode_fetch_blob", util.KindIO, "failed to write padding", err)
+	if _, err := transport.WriteBytes(&buf, f.headerBuffer); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write padding", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (f *fetchBlobMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return f.sqType.String(), []protocol.PacketAttribute{}
+func (f *fetchBlobMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return f.sqType.String(), []transport.PacketAttribute{}
 }

@@ -31,7 +31,7 @@ func TestNewLodata(t *testing.T) {
 			lofd:              1,
 			data:              []byte{0x01, 0x02, 0x03},
 			expectedTotalSize: 3,
-			expectedChunkSize: constants.RwBufSize,
+			expectedChunkSize: rwBufSize,
 			expectedOffset:    0,
 		},
 		{
@@ -40,7 +40,7 @@ func TestNewLodata(t *testing.T) {
 			lofd:              2,
 			data:              []byte{},
 			expectedTotalSize: 0,
-			expectedChunkSize: constants.RwBufSize,
+			expectedChunkSize: rwBufSize,
 			expectedOffset:    0,
 		},
 	}
@@ -92,7 +92,7 @@ func TestNewLodataByCn(t *testing.T) {
 			opType:            constants.LO_READWITHSEEK,
 			lofd:              1,
 			totalSize:         1024,
-			expectedChunkSize: constants.RwBufSize,
+			expectedChunkSize: rwBufSize,
 			expectedOffset:    0,
 		},
 		{
@@ -100,7 +100,7 @@ func TestNewLodataByCn(t *testing.T) {
 			opType:            constants.LO_READWITHSEEK,
 			lofd:              0,
 			totalSize:         0,
-			expectedChunkSize: constants.RwBufSize,
+			expectedChunkSize: rwBufSize,
 			expectedOffset:    0,
 		},
 	}
@@ -168,7 +168,7 @@ func TestLodataEncodeMsg(t *testing.T) {
 			name:      "LO_WRITEWITHSEEK data 超过 R_W_BUFSIZ 分批编码",
 			opType:    constants.LO_WRITEWITHSEEK,
 			lofd:      1,
-			data:      make([]byte, constants.RwBufSize+100),
+			data:      make([]byte, rwBufSize+100),
 			expectErr: false,
 		},
 	}

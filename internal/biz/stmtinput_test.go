@@ -37,7 +37,7 @@ func TestNewStmtInput(t *testing.T) {
 		t.Fatal("nil stmt input")
 	}
 
-	if s.Executor == nil {
+	if s.executor == nil {
 		t.Fatal("nil executor")
 	}
 }
@@ -128,7 +128,7 @@ func TestStmtInputHandle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			s := &StmtInput{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			resp, err := s.Handle(1)

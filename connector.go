@@ -9,17 +9,20 @@ import (
 	"database/sql/driver"
 )
 
+var (
+	driverInstance = &gbase8sDriver{}
+
+	connectorConnect = func(c *connector, ctx context.Context) (driver.Conn, error) {
+		conn := newConnection(c)
+		if err := conn.connectWithContext(ctx); err != nil {
+			return nil, err
+		}
+		return conn, nil
+	}
+)
+
 type connector struct {
 	cfg *Config
-}
-
-var connectorConnect = func(c *connector, ctx context.Context) (driver.Conn, error) {
-	conn := newConnection(c)
-	err := conn.connectWithContext(ctx) // Connect to Server
-	if err != nil {
-		return nil, err
-	}
-	return conn, nil
 }
 
 func newConnector(cfg *Config) *connector {
@@ -29,7 +32,7 @@ func newConnector(cfg *Config) *connector {
 }
 
 func (c *connector) Driver() driver.Driver {
-	return &gbase8sDriver{}
+	return driverInstance
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {

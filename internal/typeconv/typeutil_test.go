@@ -2,36 +2,38 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package constants
+package typeconv
 
 import (
 	"testing"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
 
 func TestMASKNONULL(t *testing.T) {
-	v := SQLINT | SQLNONULL
+	v := constants.SQLINT | constants.SQLNONULL
 	got := MASKNONULL(v)
 
-	if got != SQLINT {
-		t.Fatalf("case:nill want=%d got=%d", SQLINT, got)
+	if got != constants.SQLINT {
+		t.Fatalf("case:nill want=%d got=%d", constants.SQLINT, got)
 	}
 }
 
 func TestMASKNOFLAGS(t *testing.T) {
-	v := SQLINT | SQLNONULL
+	v := constants.SQLINT | constants.SQLNONULL
 	got := MASKNOFLAGS(v)
 
-	if got != SQLNONULL {
-		t.Fatalf("case:noflag want=%d got=%d", SQLNONULL, got)
+	if got != constants.SQLNONULL {
+		t.Fatalf("case:noflag want=%d got=%d", constants.SQLNONULL, got)
 	}
 }
 
 func TestISSQLTYPE(t *testing.T) {
-	if !ISSQLTYPE(SQLINT) {
+	if !ISSQLTYPE(constants.SQLINT) {
 		t.Fatal("SQLINT should be sql type")
 	}
 
-	if ISSQLTYPE(SQLMAXTYPES) {
+	if ISSQLTYPE(constants.SQLMAXTYPES) {
 		t.Fatal("SQLMAXTYPES should not be sql type")
 	}
 }
@@ -42,14 +44,14 @@ func TestIsSimpleType(t *testing.T) {
 		in   int
 		want bool
 	}{
-		{"SQLINT", SQLINT, true},
-		{"SQLBIGINT", SQLBIGINT, true},
-		{"SQLBIGSERIAL", SQLBIGSERIAL, true},
-		{"SQLVCHAR2", SQLVCHAR2, true},
-		{"SQLNVCHAR2", SQLNVCHAR2, true},
-		{"SQLUNKNOWN", SQLUNKNOWN, true},
-		{"SQLROW", SQLROW, false},
-		{"Distinct", SQLINT | SQLDISTINCT, false},
+		{"SQLINT", constants.SQLINT, true},
+		{"SQLBIGINT", constants.SQLBIGINT, true},
+		{"SQLBIGSERIAL", constants.SQLBIGSERIAL, true},
+		{"SQLVCHAR2", constants.SQLVCHAR2, true},
+		{"SQLNVCHAR2", constants.SQLNVCHAR2, true},
+		{"SQLUNKNOWN", constants.SQLUNKNOWN, true},
+		{"SQLROW", constants.SQLROW, false},
+		{"Distinct", constants.SQLINT | constants.SQLDISTINCT, false},
 	}
 
 	for _, tt := range tests {
@@ -67,7 +69,7 @@ func TestIsUdtType(t *testing.T) {
 		t.Fatal("40 should be udt type")
 	}
 
-	if IsUdtType(SQLINT) {
+	if IsUdtType(constants.SQLINT) {
 		t.Fatal("SQLINT should not be udt type")
 	}
 }
@@ -80,17 +82,17 @@ func TestUdtConvUdtType(t *testing.T) {
 		extID uint32
 		want  int
 	}{
-		{"LVARCHAR", 1, SQLLVARCHAR},
-		{"SENDRECV", 2, SQLSENDRECV},
-		{"IMPEXP", 3, SQLIMPEXP},
-		{"IMPEXPBIN", 4, SQLIMPEXPBIN},
-		{"BOOL", 5, SQLBOOL},
-		{"BLOB", 10, SQLBLOB},
-		{"CLOB", 11, SQLCLOB},
-		{"JSON", 25, SQLJSON},
-		{"BSON", 26, SQLBSON},
-		{"LVARCHAR29", 29, SQLLVARCHAR},
-		{"DEFAULT", 999, SQLUDTFIXED},
+		{"LVARCHAR", 1, constants.SQLLVARCHAR},
+		{"SENDRECV", 2, constants.SQLSENDRECV},
+		{"IMPEXP", 3, constants.SQLIMPEXP},
+		{"IMPEXPBIN", 4, constants.SQLIMPEXPBIN},
+		{"BOOL", 5, constants.SQLBOOL},
+		{"BLOB", 10, constants.SQLBLOB},
+		{"CLOB", 11, constants.SQLCLOB},
+		{"JSON", 25, constants.SQLJSON},
+		{"BSON", 26, constants.SQLBSON},
+		{"LVARCHAR29", 29, constants.SQLLVARCHAR},
+		{"DEFAULT", 999, constants.SQLUDTFIXED},
 	}
 
 	for _, tt := range tests {
@@ -109,15 +111,15 @@ func TestUdtConvSendRecv(t *testing.T) {
 		extID uint32
 		want  int
 	}{
-		{"BLOB", 10, SQLBLOB},
-		{"CLOB", 11, SQLCLOB},
-		{"LVARCHAR", 29, SQLLVARCHAR},
-		{"DEFAULT", 999, SQLUDTFIXED},
+		{"BLOB", 10, constants.SQLBLOB},
+		{"CLOB", 11, constants.SQLCLOB},
+		{"LVARCHAR", 29, constants.SQLLVARCHAR},
+		{"DEFAULT", 999, constants.SQLUDTFIXED},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := UdtConv(SQLSENDRECV, tt.extID)
+			got := UdtConv(constants.SQLSENDRECV, tt.extID)
 			if got != tt.want {
 				t.Fatalf("case:send want=%d got=%d", tt.want, got)
 			}
@@ -126,10 +128,10 @@ func TestUdtConvSendRecv(t *testing.T) {
 }
 
 func TestUdtConvNormalType(t *testing.T) {
-	got := UdtConv(SQLINT, 0)
+	got := UdtConv(constants.SQLINT, 0)
 
-	if got != SQLINT {
-		t.Fatalf("case:normaltype want=%d got=%d", SQLINT, got)
+	if got != constants.SQLINT {
+		t.Fatalf("case:normaltype want=%d got=%d", constants.SQLINT, got)
 	}
 }
 
@@ -140,15 +142,15 @@ func TestTypeNameAndNullable(t *testing.T) {
 		wantType     string
 		wantNullable bool
 	}{
-		{"INT", SQLINT, "INT", true},
-		{"INT_NOT_NULL", SQLINT | SQLNONULL, "INT", false},
-		{"CHAR", SQLCHAR, "CHAR", true},
-		{"VARCHAR", SQLVCHAR, "VARCHAR", true},
-		{"DATE", SQLDATE, "DATE", true},
-		{"TEXT", SQLTEXT, "TEXT", true},
-		{"BOOL", SQLBOOL, "BOOL", true},
-		{"BIGSERIAL", SQLBIGSERIAL, "BIGSERIAL", true},
-		{"NVARCHAR2", SQLNVCHAR2, "NVARCHAR2", true},
+		{"INT", constants.SQLINT, "INT", true},
+		{"INT_NOT_NULL", constants.SQLINT | constants.SQLNONULL, "INT", false},
+		{"CHAR", constants.SQLCHAR, "CHAR", true},
+		{"VARCHAR", constants.SQLVCHAR, "VARCHAR", true},
+		{"DATE", constants.SQLDATE, "DATE", true},
+		{"TEXT", constants.SQLTEXT, "TEXT", true},
+		{"BOOL", constants.SQLBOOL, "BOOL", true},
+		{"BIGSERIAL", constants.SQLBIGSERIAL, "BIGSERIAL", true},
+		{"NVARCHAR2", constants.SQLNVCHAR2, "NVARCHAR2", true},
 	}
 
 	for _, tt := range tests {
@@ -179,7 +181,7 @@ func TestTypeNameAndNullableUnknown(t *testing.T) {
 }
 
 func TestTypeNameNullStr(t *testing.T) {
-	got := TypeNameNullStr(SQLINT)
+	got := TypeNameNullStr(constants.SQLINT)
 	want := "INT, NULLABLE"
 
 	if got != want {
@@ -208,7 +210,7 @@ func TestProtocolBit(t *testing.T) {
 }
 
 func TestSetProtocol(t *testing.T) {
-	arr := make([]ProtocolSupportType, 2)
+	arr := make([]constants.ProtocolSupportType, 2)
 
 	SetProtocol(arr, 0)
 
@@ -218,7 +220,7 @@ func TestSetProtocol(t *testing.T) {
 }
 
 func TestSetServerProtocols(t *testing.T) {
-	arr := make([]ProtocolSupportType, 64)
+	arr := make([]constants.ProtocolSupportType, 64)
 
 	SetServerProtocolS(arr)
 
@@ -282,7 +284,7 @@ func TestServerSupportsProtocol(t *testing.T) {
 }
 
 func TestGetSqName(t *testing.T) {
-	data := []byte{0x00, byte(SQLINT)}
+	data := []byte{0x00, byte(constants.SQLINT)}
 
 	got := GetSqName(data)
 
@@ -308,7 +310,7 @@ func TestGetSqNameInvalid(t *testing.T) {
 }
 
 func TestGetSqTypeName(t *testing.T) {
-	got := GetSqTypeName(uint16(SQLINT))
+	got := GetSqTypeName(uint16(constants.SQLINT))
 
 	if got == "" {
 		t.Fatal("sq type name should not be empty")

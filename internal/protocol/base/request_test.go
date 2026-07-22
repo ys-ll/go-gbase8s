@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 func TestEncodeMsg(t *testing.T) {
@@ -70,19 +70,19 @@ func TestPacketAttributes(t *testing.T) {
 		name          string
 		sqType        constants.ProtocolType
 		expectedLabel string
-		expectedAttrs []protocol.PacketAttribute
+		expectedAttrs []transport.PacketAttribute
 	}{
 		{
 			name:          "SQ_EOT 返回正确 label 和空 attrs",
 			sqType:        constants.SQ_EOT,
 			expectedLabel: constants.SQ_EOT.String(),
-			expectedAttrs: []protocol.PacketAttribute{},
+			expectedAttrs: []transport.PacketAttribute{},
 		},
 		{
 			name:          "零值返回对应 String() 和空 attrs",
 			sqType:        constants.ProtocolType(0),
 			expectedLabel: constants.ProtocolType(0).String(),
-			expectedAttrs: []protocol.PacketAttribute{},
+			expectedAttrs: []transport.PacketAttribute{},
 		},
 	}
 

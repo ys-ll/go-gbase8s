@@ -28,7 +28,7 @@ func TestNewRollback(t *testing.T) {
 		t.Fatal("expected rollback not nil")
 	}
 
-	if r.Executor == nil {
+	if r.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestRollbackHandle(t *testing.T) {
 		}
 
 		r := &Rollback{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := r.Handle(); err != nil {
@@ -63,7 +63,7 @@ func TestRollbackHandle(t *testing.T) {
 		}
 
 		r := &Rollback{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := r.Handle()

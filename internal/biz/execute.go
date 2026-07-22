@@ -8,31 +8,29 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Execute struct {
-	Executor    PipeExecutor
+	executor    PipeExecutor
+	op          util.ErrCtx
 	LargeWriter func(string) ([]byte, error)
 }
 
-func NewExecute(conn util.Transport, writer func(string) ([]byte, error)) *Execute {
+func NewExecute(conn transport.Transport, writer func(string) ([]byte, error)) *Execute {
 	return &Execute{
-		Executor:    NewPipeline(conn),
+		executor:    NewPipeline(conn),
 		LargeWriter: writer,
+		op:          util.Op("execute_handle"),
 	}
 }
 
-//	exec := NewExecute(conn, func(str string) ([]byte, error) {
-//		return NewLargeData(conn).HandleWriteData(str)
-//	})
-//
-// insertdone + xactstat + done + cost + eof
 func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
 	cbackFunc := func(str string) ([]byte, error) {
 		return e.LargeWriter(str)
 	}
-	resp, err := e.Executor.Execute(
+	resp, err := e.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewBindMsg(args, desc, cbackFunc),
 		cs.NewBBindMsg(args, desc),
@@ -40,7 +38,7 @@ func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("execute_handle", util.KindProtocol, "failed to execute pipeline", err)
+		err = e.op.Wrap(util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 	var refSerialID, serialID int64

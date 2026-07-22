@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -30,23 +30,24 @@ func NewExfproutineMsg(handler uint32, numBind uint16, sendFparam bool) *exfprou
 
 func (e *exfproutineMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(e.sqType)); err != nil {
-		return nil, util.Wrap("encode_exfroutine_type", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_exfroutine_type")
+	if err := transport.WriteUShort(&buf, uint16(e.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUInt(&buf, e.handler); err != nil {
-		return nil, util.Wrap("encode_exfroutine_handler", util.KindIO, "failed to write handler", err)
+	if err := transport.WriteUInt(&buf, e.handler); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write handler", err)
 	}
-	if err := util.WriteUShort(&buf, e.numBind); err != nil {
-		return nil, util.Wrap("encode_exfroutine_numBind", util.KindIO, "failed to write numBind", err)
+	if err := transport.WriteUShort(&buf, e.numBind); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write numBind", err)
 	}
-	if err := util.WriteUShort(&buf, util.BoolToUInt16(e.sendFparam)); err != nil {
-		return nil, util.Wrap("encode_exfroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
+	if err := transport.WriteUShort(&buf, util.BoolToUInt16(e.sendFparam)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write sendFparam", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (e *exfproutineMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return e.sqType.String(), []protocol.PacketAttribute{
+func (e *exfproutineMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return e.sqType.String(), []transport.PacketAttribute{
 		{Key: "Handler", Value: e.handler},
 		{Key: "NumBind", Value: e.numBind},
 		{Key: "SendFparam", Value: e.sendFparam},

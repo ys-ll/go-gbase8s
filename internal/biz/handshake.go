@@ -7,35 +7,37 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Handshake struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewHandshake(conn util.Transport) *Handshake {
+func NewHandshake(conn transport.Transport) *Handshake {
 	return &Handshake{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("handshake_handle"),
 	}
 }
 
-// protocols + eof
 func (h *Handshake) Handle() error {
-	err := h.Executor.ExecuteSimple(
+	err := h.executor.ExecuteSimple(
 		bidir.NewProtocols(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("handshake_handle", util.KindProtocol, "failed to execute protocols handshake", err)
+		return h.op.Wrap(util.KindProtocol, "failed to execute protocols handshake", err)
 	}
 
-	err = h.Executor.ExecuteSimple(
+	err = h.executor.ExecuteSimple(
 		cs.NewInfoMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("handshake_handle", util.KindProtocol, "failed to execute info handshake", err)
+		return h.op.Wrap(util.KindProtocol, "failed to execute info handshake", err)
 	}
 	return nil
 }

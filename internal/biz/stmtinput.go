@@ -8,28 +8,30 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type StmtInput struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewStmtInput(conn util.Transport) *StmtInput {
+func NewStmtInput(conn transport.Transport) *StmtInput {
 	return &StmtInput{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("stmt_input_handle"),
 	}
 }
 
-// idescribe + eof
 func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
-	resp, err := s.Executor.Execute(
+	resp, err := s.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCidescribeMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("stmt_input_handle", util.KindProtocol, "failed to execute pipeline", err)
+		return nil, s.op.Wrap(util.KindProtocol, "failed to execute pipeline", err)
 	}
 
 	var idescResp *protocol.IdescResponse
@@ -42,7 +44,7 @@ func (s *StmtInput) Handle(stmtID uint16) (*protocol.IdescResponse, error) {
 		}
 	}
 	if idescResp == nil {
-		return nil, util.New("stmt_input_handle", util.KindTypeMismatch, "unexpected response type, expected []*protocol.IdescResponse")
+		return nil, s.op.New(util.KindTypeMismatch, "unexpected response type, expected []*protocol.IdescResponse")
 	}
 	return idescResp, nil
 }

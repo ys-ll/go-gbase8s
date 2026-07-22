@@ -12,6 +12,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 func TestNewRetTypeMsg(t *testing.T) {
@@ -187,7 +188,7 @@ func TestRetTypeMessagePacketAttributesSimple(t *testing.T) {
 		t.Fatalf("unexpected attrs len1: %d", len(attrs))
 	}
 
-	fields, ok := attrs[1].Value.([]protocol.PacketAttribute)
+	fields, ok := attrs[1].Value.([]transport.PacketAttribute)
 	if !ok {
 		t.Fatal("expected []PacketAttribute")
 	}
@@ -216,7 +217,7 @@ func TestRetTypeMessagePacketAttributesExtType(t *testing.T) {
 
 	_, attrs := msg.PacketAttributes()
 
-	fields := attrs[1].Value.([]protocol.PacketAttribute)
+	fields := attrs[1].Value.([]transport.PacketAttribute)
 
 	if len(fields) != 1 {
 		t.Fatalf("unexpected fields len")

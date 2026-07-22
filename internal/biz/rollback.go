@@ -7,37 +7,29 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-type PipeExecutor interface {
-	ExecuteSimple(msgs ...Message) error
-	Execute(msgs ...Message) ([]interface{}, error)
-}
-
 type Rollback struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewRollback(conn util.Transport) *Rollback {
+func NewRollback(conn transport.Transport) *Rollback {
 	return &Rollback{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("rollback_handle"),
 	}
 }
 
-// xact_stat + eof
 func (r *Rollback) Handle() error {
-	err := r.Executor.ExecuteSimple(
+	err := r.executor.ExecuteSimple(
 		cs.NewRbworkMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap(
-			"rollback_handle",
-			util.KindProtocol,
-			"failed to execute rollback",
-			err,
-		)
+		return r.op.Wrap(util.KindProtocol, "failed to execute rollback", err)
 	}
 	return nil
 }

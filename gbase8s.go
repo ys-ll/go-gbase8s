@@ -8,9 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"errors"
-
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
 const driverName = "gbase8s"
@@ -23,10 +20,7 @@ var (
 type gbase8sDriver struct{}
 
 func init() {
-	if driverName != "" {
-		sql.Register(driverName, &gbase8sDriver{})
-	}
-	protocol.InitGbaseGoTrace()
+	sql.Register(driverName, &gbase8sDriver{})
 }
 
 func (g gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {
@@ -34,6 +28,7 @@ func (g gbase8sDriver) OpenConnector(dsn string) (driver.Connector, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return newConnector(cfg), nil
 }
 
@@ -42,13 +37,15 @@ func (g gbase8sDriver) Open(dsn string) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return connector.Connect(context.Background())
 }
 
 func NewConnector(cfg *Config) (driver.Connector, error) {
 	if cfg == nil {
-		return nil, errors.New("gbase8s: config must not be nil")
+		return nil, ErrNilConfig
 	}
+
 	cfg = cfg.Clone()
 	return newConnector(cfg), nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,11 +20,12 @@ func NewErrorResp() *errorResponse {
 	return &errorResponse{}
 }
 
-func (d *errorResponse) DecodeMsg(conn util.Transport) (*protocol.ErrorResponse, error) {
+func (d *errorResponse) DecodeMsg(conn transport.Transport) (*protocol.ErrorResponse, error) {
+	op := util.Op("decode_error")
 	// 先读取固定长度头部: [sqType(2)] + errCode(2) + ISAMCode(2) + offset(4) + errLen(2)
 	header, err := conn.ReadN(10)
 	if err != nil {
-		return nil, util.Wrap("decode_error", util.KindIO, "failed to read error response header", err)
+		return nil, op.Wrap(util.KindIO, "failed to read error response header", err)
 	}
 
 	errLen := binary.BigEndian.Uint16(header[8:10])
@@ -33,7 +35,7 @@ func (d *errorResponse) DecodeMsg(conn util.Transport) (*protocol.ErrorResponse,
 	}
 	errMsg, err := conn.ReadN(int(paddedLen))
 	if err != nil {
-		return nil, util.Wrap("decode_error", util.KindIO, "failed to read error message", err)
+		return nil, op.Wrap(util.KindIO, "failed to read error message", err)
 	}
 
 	resp := &protocol.ErrorResponse{

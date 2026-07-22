@@ -43,8 +43,8 @@ func TestNewProtocols(t *testing.T) {
 			if p.sqType != tt.expectedSQType {
 				t.Errorf("SQType 不匹配：期望 %v，实际 %v", tt.expectedSQType, p.sqType)
 			}
-			if string(p.sendProto) != string(constants.SendProto) {
-				t.Errorf("sendProto 不匹配：期望 %v，实际 %v", constants.SendProto, p.sendProto)
+			if string(p.sendProto) != string(sendProto) {
+				t.Errorf("sendProto 不匹配：期望 %v，实际 %v", sendProto, p.sendProto)
 			}
 		})
 	}
@@ -190,7 +190,7 @@ func TestProtocolsPacketAttributes(t *testing.T) {
 			name:          "返回正确 label 和 SendProtocol 属性",
 			expectedLabel: constants.SQ_PROTOCOLS.String(),
 			expectedKey:   "SendProtocol",
-			expectedValue: constants.SendProto,
+			expectedValue: sendProto,
 		},
 	}
 

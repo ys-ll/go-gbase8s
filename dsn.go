@@ -39,7 +39,7 @@ type Config struct {
 
 	// boolean fields
 	ParseTime bool
-	EnableLog bool
+	WireTrace bool
 }
 
 func NewConfig() *Config {
@@ -56,12 +56,12 @@ func NewConfig() *Config {
 
 func parseDSN(dsn string) (cfg *Config, err error) {
 	if dsn == "" {
-		return nil, fmt.Errorf("DSN string cannot be empty")
+		return nil, fmt.Errorf("%w: string cannot be empty", ErrInvalidDSN)
 	}
 	cfg = NewConfig()
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("invalid DSN format: %w", err)
+		return nil, fmt.Errorf("%w: parse URL failed: %v", ErrInvalidDSN, err)
 	}
 
 	if u.User != nil {
@@ -75,14 +75,14 @@ func parseDSN(dsn string) (cfg *Config, err error) {
 
 	if u.RawQuery != "" {
 		if err := parseParams(cfg, u.RawQuery); err != nil {
-			return nil, fmt.Errorf("failed to parse DSN parameters: %w", err)
+			return nil, err
 		}
 	}
 
 	if cfg.SqlHostFile != "" {
 		servername, protocol, host, port, err := parseSQLHostFile(cfg.SqlHostFile)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse SQLHOST file: %w", err)
+			return nil, err
 		}
 		cfg.GbasedbtServer = servername
 		cfg.Protocol = protocol
@@ -95,7 +95,7 @@ func parseDSN(dsn string) (cfg *Config, err error) {
 		cfg.Addr = net.JoinHostPort(host, port)
 	}
 	if cfg.Addr == "" {
-		return nil, fmt.Errorf("invalid DSN: missing addr")
+		return nil, fmt.Errorf("%w: missing target address (host:port or SQLHOST file)", ErrInvalidDSN)
 	}
 	return
 }
@@ -113,68 +113,68 @@ func parseParams(cfg *Config, params string) (err error) {
 		case "sqlmode":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid sqlmode encoding: %w", err)
+				return fmt.Errorf("%w: unescape 'sqlmode' failed: %v", ErrInvalidDSNParam, err)
 			}
 			cfg.Sqlmode = name
 			cfg.Params["GBASE_DBACCESS_RUN_MODE"] = name // export GBASE_DBACCESS_RUN_MODE=mysql
 		case "protocol":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid protocol encoding: %w", err)
+				return fmt.Errorf("%w: unescape 'protocol' failed: %v", ErrInvalidDSNParam, err)
 			}
 			cfg.Protocol = name
 		case "gbasedbtserver":
 			name, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid gbasedbtserver encoding: %w", err)
+				return fmt.Errorf("%w: unescape 'gbasedbtserver' failed: %v", ErrInvalidDSNParam, err)
 			}
 			cfg.GbasedbtServer = name
 		case "sqlhostfile":
 			hostFile, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid sqlhostfile encoding: %w", err)
+				return fmt.Errorf("%w: unescape 'sqlhostfile' failed: %v", ErrInvalidDSNParam, err)
 			}
 			cfg.SqlHostFile = hostFile
 		case "parsetime":
 			var isBool bool
 			cfg.ParseTime, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid parsetime value: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("%w: invalid 'parseTime' value %q (expected true/false/1/0)", ErrInvalidDSNParam, value)
 			}
 		case "timeout":
 			cfg.Timeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid timeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
+				return fmt.Errorf("%w: invalid 'timeout' duration %q: %v", ErrInvalidDSNParam, value, err)
 			}
 		case "readtimeout":
 			cfg.ReadTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid readtimeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
+				return fmt.Errorf("%w: invalid 'readTimeout' duration %q: %v", ErrInvalidDSNParam, value, err)
 			}
 		case "writetimeout":
 			cfg.WriteTimeout, err = time.ParseDuration(value)
 			if err != nil {
-				return fmt.Errorf("invalid writetimeout value '%s': expected('3s', '5ms'...) Details: %w", value, err)
+				return fmt.Errorf("%w: invalid 'writeTimeout' duration %q: %v", ErrInvalidDSNParam, value, err)
 			}
-		case "gbug":
+		case "wiretrace":
 			var isBool bool
-			cfg.EnableLog, isBool = readBool(value)
+			cfg.WireTrace, isBool = readBool(value)
 			if !isBool {
-				return fmt.Errorf("invalid gbug value: %s (expected true/false/1/0)", value)
+				return fmt.Errorf("%w: invalid 'wiretrace' value %q (expected true/false/1/0)", ErrInvalidDSNParam, value)
 			}
 		case "lockmodewait":
 			lockdecoded, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid lockmodewait value '%s': expected('3', '5'...) Details: %w", value, err)
+				return fmt.Errorf("%w: unescape 'lockModeWait' failed: %v", ErrInvalidDSNParam, err)
 			}
 			cfg.LockModeWait, err = strconv.Atoi(lockdecoded)
 			if err != nil {
-				return fmt.Errorf("invalid lockmodewait value '%s': expected('3', '5'...) Details: %w", value, err)
+				return fmt.Errorf("%w: invalid 'lockModeWait' integer %q: %v", ErrInvalidDSNParam, value, err)
 			}
 		default: // 环境变量 默认大写
 			val, err := url.QueryUnescape(value)
 			if err != nil {
-				return fmt.Errorf("invalid %s encoding: %w", key, err)
+				return fmt.Errorf("%w: unescape custom parameter %q failed: %v", ErrInvalidDSNParam, key, err)
 			}
 			key = strings.ToUpper(key)
 			cfg.Params[key] = val
@@ -191,7 +191,6 @@ func (cfg *Config) Clone() *Config {
 			cp.Params[k] = v
 		}
 	}
-
 	return &cp
 }
 
@@ -253,40 +252,42 @@ func (cfg *Config) FormatDSN() string {
 func parseSQLHostFile(filepath string) (sername, protocol, host, port string, err error) {
 	file, err := os.Open(filepath)
 	if err != nil {
-		err = fmt.Errorf("failed to open SQLHOST file: %w", err)
+		err = fmt.Errorf("%w: open file %q failed: %v", ErrInvalidSQLHost, filepath, err)
 		return
 	}
 	defer file.Close()
-
 	return parseSQLHost(file)
 }
 
 func parseSQLHost(r io.Reader) (sername, protocol, host, port string, err error) {
 	scanner := bufio.NewScanner(r)
-
 	// gbaseserver onsoctcp 127.0.0.1 9089
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-
 		parts := strings.Fields(line)
-
-		// 返回找到的第一个有效 host/port
 		if len(parts) >= 4 {
 			return parts[0], parts[1], parts[2], parts[3], nil
 		}
 	}
 
 	err = scanner.Err()
-
 	if err != nil {
-		err = fmt.Errorf("error reading SQLHOST file: %w", err)
+		err = fmt.Errorf("%w: read file failed: %v", ErrInvalidSQLHost, err)
 	} else {
-		err = fmt.Errorf("no valid host and port found in SQLHOST file")
+		err = fmt.Errorf("%w: no valid host and port configuration found", ErrInvalidSQLHost)
 	}
+	return
+}
 
+func readBool(input string) (value bool, valid bool) {
+	switch input {
+	case "1", "true", "TRUE", "True":
+		return true, true
+	case "0", "false", "FALSE", "False":
+		return false, true
+	}
 	return
 }

@@ -7,27 +7,29 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type DBOpen struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewDBOpen(conn util.Transport) *DBOpen {
+func NewDBOpen(conn transport.Transport) *DBOpen {
 	return &DBOpen{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("dbopen_handle"),
 	}
 }
 
-// done + cost + eof
 func (d *DBOpen) Handle(dbname string) error {
-	err := d.Executor.ExecuteSimple(
+	err := d.executor.ExecuteSimple(
 		cs.NewDBOpenMsg(dbname),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("dbopen_handle", util.KindProtocol, "failed to execute database open", err)
+		return d.op.Wrap(util.KindProtocol, "failed to execute database open", err)
 	}
 	return nil
 }

@@ -28,7 +28,7 @@ func TestNewRelease(t *testing.T) {
 		t.Fatal("expected release not nil")
 	}
 
-	if r.Executor == nil {
+	if r.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestReleaseHandle(t *testing.T) {
 		}
 
 		r := &Release{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := r.Handle(123); err != nil {
@@ -63,7 +63,7 @@ func TestReleaseHandle(t *testing.T) {
 		}
 
 		r := &Release{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := r.Handle(123)

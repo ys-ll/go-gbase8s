@@ -28,7 +28,7 @@ func TestNewDBOpen(t *testing.T) {
 		t.Fatal("expected dbopen not nil")
 	}
 
-	if d.Executor == nil {
+	if d.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestDBOpenHandle(t *testing.T) {
 		}
 
 		d := &DBOpen{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := d.Handle("testdb"); err != nil {
@@ -63,7 +63,7 @@ func TestDBOpenHandle(t *testing.T) {
 		}
 
 		d := &DBOpen{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := d.Handle("testdb")

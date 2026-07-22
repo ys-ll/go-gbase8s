@@ -28,7 +28,7 @@ func TestNewBegin(t *testing.T) {
 		t.Fatal("expected begin not nil")
 	}
 
-	if b.Executor == nil {
+	if b.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestBeginHandle(t *testing.T) {
 		}
 
 		b := &Begin{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := b.Handle(); err != nil {
@@ -63,7 +63,7 @@ func TestBeginHandle(t *testing.T) {
 		}
 
 		b := &Begin{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := b.Handle()

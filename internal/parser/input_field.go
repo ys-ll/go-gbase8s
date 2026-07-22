@@ -16,11 +16,10 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
-
-type LoWorkFunc func(string) ([]byte, error)
-type LoRWorkFunc func([]byte) ([]byte, error)
 
 type UnifiedType int
 
@@ -32,7 +31,14 @@ const (
 	UBytes
 	UBool
 	UTime
+
+	indicatorNull    = -1 // value  null
+	indicatorNotNull = 0  //value not null
+	precision0       = 0
 )
+
+type LoWorkFunc func(string) ([]byte, error)
+type LoRWorkFunc func([]byte) ([]byte, error)
 
 type UValue struct {
 	Kind UnifiedType
@@ -47,9 +53,9 @@ type UValue struct {
 func InputField(buf *bytes.Buffer, value any, field protocol.IdescField, interFunc LoWorkFunc) error {
 	uv := normalize(value)
 	var sqtype int
-	sqtype = constants.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
+	sqtype = typeconv.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
 	if sqtype == int(field.SqlType) {
-		sqtype = constants.MASKNONULL(int(field.SqlType))
+		sqtype = typeconv.MASKNONULL(int(field.SqlType))
 	}
 	extName := field.ExtInfo.ExtTypeName
 	dLength := int(field.Length)
@@ -64,7 +70,7 @@ func normalize(v any) UValue {
 	// 优先 driver.Valuer
 	if valuer, ok := v.(driver.Valuer); ok {
 		rv := reflect.ValueOf(v)
-		if rv.Kind() == reflect.Ptr && rv.IsNil() {
+		if rv.Kind() == reflect.Pointer && rv.IsNil() {
 			return UValue{Kind: UNull}
 		}
 		driverVal, err := valuer.Value()
@@ -74,7 +80,7 @@ func normalize(v any) UValue {
 		return normalize(driverVal)
 	}
 	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Ptr {
+	for rv.Kind() == reflect.Pointer {
 		if rv.IsNil() {
 			return UValue{Kind: UNull}
 		}
@@ -147,18 +153,18 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, int
 
 	// 以下逻辑须统一处理
 	if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
-		util.WriteUShort(buf, constants.SQLSENDRECV)
-		util.WritePadLenBlkStr(buf, "gbasedbt")
-		util.WritePadLenBlkStr(buf, extName)
+		transport.WriteUShort(buf, constants.SQLSENDRECV)
+		transport.WritePadLenBlkStr(buf, "gbasedbt")
+		transport.WritePadLenBlkStr(buf, extName)
 		return bindBlobOrClob(buf, uv, interFunc)
 	}
 
-	util.WriteUShort(buf, uint16(sqtype))
-	if !constants.IsSimpleType(sqtype) { // 特殊类型的 extname exttype 统一处理
-		util.WritePadLenBlkStr(buf, "gbasedbt")
-		util.WritePadLenBlkStr(buf, extName)
+	transport.WriteUShort(buf, uint16(sqtype))
+	if !typeconv.IsSimpleType(sqtype) { // 特殊类型的 extname exttype 统一处理
+		transport.WritePadLenBlkStr(buf, "gbasedbt")
+		transport.WritePadLenBlkStr(buf, extName)
 	}
-	util.WriteShort(buf, constants.IndicatorNotNull)
+	transport.WriteShort(buf, indicatorNotNull)
 	switch sqtype {
 	case constants.SQLSMINT:
 		return bindSmInt(buf, uv)
@@ -193,86 +199,86 @@ func bind(buf *bytes.Buffer, uv UValue, sqtype, dLength int, extName string, int
 	case constants.SQLUDTVAR, constants.SQLSENDRECV: // 转换类型 虚拟
 		return bindUdt(buf, uv)
 	default:
-		return util.Newf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", sqtype)
+		return util.NewErrorf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", sqtype)
 	}
 }
 
 // 写入 NULL
 func writeNullValue(buf *bytes.Buffer) error {
-	util.WriteUShort(buf, constants.SQLNULL)
-	util.WriteShort(buf, constants.IndicatorNull)
-	util.WriteShort(buf, constants.Precision0)
+	transport.WriteUShort(buf, constants.SQLNULL)
+	transport.WriteShort(buf, indicatorNull)
+	transport.WriteShort(buf, precision0)
 	return nil
 }
 
 func bindSmInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_smint", util.KindInvalidArg, "failed to convert value to integer(smint)", err)
+		return util.WrapError("bind_smint", util.KindInvalidArg, "failed to convert value to integer(smint)", err)
 	}
-	util.WriteUShort(buf, preMake(5, 0))
-	util.WriteShort(buf, int16(val))
+	transport.WriteUShort(buf, preMake(5, 0))
+	transport.WriteShort(buf, int16(val))
 	return nil
 }
 
 func bindInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_int", util.KindInvalidArg, "failed to convert value to integer(int)", err)
+		return util.WrapError("bind_int", util.KindInvalidArg, "failed to convert value to integer(int)", err)
 	}
-	util.WriteUShort(buf, preMake(10, 0))
-	util.WriteInt(buf, int32(val))
+	transport.WriteUShort(buf, preMake(10, 0))
+	transport.WriteInt(buf, int32(val))
 	return nil
 }
 
 func bindInt8(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(int8)", err)
+		return util.WrapError("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(int8)", err)
 	}
-	util.WriteUShort(buf, preMake(19, 0))
-	util.WriteInt64AsGbInt8(buf, val)
+	transport.WriteUShort(buf, preMake(19, 0))
+	transport.WriteInt64AsGbInt8(buf, val)
 	return nil
 }
 func bindBigInt(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toInt64()
 	if err != nil {
-		return util.Wrap("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(bigint)", err)
+		return util.WrapError("bind_bigint", util.KindInvalidArg, "failed to convert value to integer(bigint)", err)
 	}
-	util.WriteUShort(buf, preMake(19, 0))
-	util.WriteLong(buf, val)
+	transport.WriteUShort(buf, preMake(19, 0))
+	transport.WriteLong(buf, val)
 	return nil
 }
 
 func bindFloat32(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toFloat64()
 	if err != nil {
-		return util.Wrap("bind_float32", util.KindInvalidArg, "failed to convert value to float64(32)", err)
+		return util.WrapError("bind_float32", util.KindInvalidArg, "failed to convert value to float64(32)", err)
 	}
-	util.WriteUShort(buf, constants.Precision0)
-	util.WriteUInt(buf, math.Float32bits(float32(val)))
+	transport.WriteUShort(buf, precision0)
+	transport.WriteUInt(buf, math.Float32bits(float32(val)))
 	return nil
 }
 
 func bindFloat64(buf *bytes.Buffer, uv UValue) error {
 	val, err := uv.toFloat64()
 	if err != nil {
-		return util.Wrap("bind_float64", util.KindInvalidArg, "failed to convert value to float64", err)
+		return util.WrapError("bind_float64", util.KindInvalidArg, "failed to convert value to float64", err)
 	}
-	util.WriteUShort(buf, constants.Precision0)
-	util.WriteULong(buf, math.Float64bits(val))
+	transport.WriteUShort(buf, precision0)
+	transport.WriteULong(buf, math.Float64bits(val))
 	return nil
 }
 func bindDecimal(buf *bytes.Buffer, uv UValue) error {
 	s := uv.toString()
-	dec := util.NewDecimalByStr(s)
+	dec := typeconv.NewDecimalByStr(s)
 	prec, scale := dec.ToPrec()
-	util.WriteUShort(buf, preMake(uint8(prec), uint8(scale))) // 0x130f
+	transport.WriteUShort(buf, preMake(uint8(prec), uint8(scale))) // 0x130f
 	byLen, byData := dec.ToByte()
-	util.WriteShort(buf, byLen)
-	util.WriteBytes(buf, byData)
+	transport.WriteShort(buf, byLen)
+	transport.WriteBytes(buf, byData)
 	if byLen%2 != 0 {
-		util.WriteByte(buf, 0x00)
+		transport.WriteByte(buf, 0x00)
 	}
 	return nil
 }
@@ -280,36 +286,36 @@ func bindDecimal(buf *bytes.Buffer, uv UValue) error {
 func bindBool(buf *bytes.Buffer, uv UValue) error {
 	b, err := uv.toBool()
 	if err != nil {
-		return util.Wrap("bind_bool", util.KindInvalidArg, "failed to convert value to boolean", err)
+		return util.WrapError("bind_bool", util.KindInvalidArg, "failed to convert value to boolean", err)
 	}
-	util.WriteUShort(buf, constants.Precision0)
-	util.WriteInt(buf, 1) // length
+	transport.WriteUShort(buf, precision0)
+	transport.WriteInt(buf, 1) // length
 	if b {
-		util.WriteBytes(buf, []byte{0x01, 0x00})
+		transport.WriteBytes(buf, []byte{0x01, 0x00})
 	} else {
-		util.WriteBytes(buf, []byte{0x00, 0x00})
+		transport.WriteBytes(buf, []byte{0x00, 0x00})
 	}
 	return nil
 }
 
 func bindString(buf *bytes.Buffer, uv UValue) error {
 	s := uv.toString()
-	util.WriteUShort(buf, constants.Precision0)
-	util.WritePadLenBlkStr(buf, s)
+	transport.WriteUShort(buf, precision0)
+	transport.WritePadLenBlkStr(buf, s)
 	return nil
 }
 
 func bindLString(buf *bytes.Buffer, uv UValue) error {
 	s := uv.toString()
-	util.WriteUShort(buf, constants.Precision0)
-	util.WritePad4LenBlkStr(buf, s)
+	transport.WriteUShort(buf, precision0)
+	transport.WritePad4LenBlkStr(buf, s)
 	return nil
 }
 
 func bindTextOrBytes(buf *bytes.Buffer) error {
-	util.WriteUShort(buf, constants.Precision0)
-	tmpblob := tBlob{}
-	util.WriteBytes(buf, tmpblob.Serialize())
+	transport.WriteUShort(buf, precision0)
+	tmpblob := typeconv.TBlob{}
+	transport.WriteBytes(buf, tmpblob.Serialize())
 	return nil
 }
 
@@ -319,30 +325,30 @@ func bindUdt(buf *bytes.Buffer, uv UValue) error {
 }
 
 func bindBlobOrClob(buf *bytes.Buffer, uv UValue, callbackFunc LoWorkFunc) error {
-	util.WriteUShort(buf, constants.IndicatorNotNull)
-	util.WriteUShort(buf, constants.Precision0)
+	transport.WriteUShort(buf, indicatorNotNull)
+	transport.WriteUShort(buf, precision0)
 	if callbackFunc != nil { // 使用全局回调函数处理 BLOB/CLOB
 		data, err := callbackFunc(uv.toString())
 		if err != nil {
 			return err
 		}
-		return util.WritePad4LenBlkStr(buf, string(data))
+		return transport.WritePad4LenBlkStr(buf, string(data))
 	}
-	return util.Newf("bind_blob", util.KindInvalidArg, "no blob handler set for BLOB/CLOB type")
+	return util.NewErrorf("bind_blob", util.KindInvalidArg, "no blob handler set for BLOB/CLOB type")
 }
 
 func bindDate(buf *bytes.Buffer, t time.Time) error {
-	util.WriteUShort(buf, preMake(10, 0))
-	util.WriteInt(buf, (util.NewGDate()).DateToDays(t))
+	transport.WriteUShort(buf, preMake(10, 0))
+	transport.WriteInt(buf, (typeconv.NewGDate()).DateToDays(t))
 	return nil
 }
 
 // time.Time
 func bindDateTime(buf *bytes.Buffer, t time.Time) error {
-	util.WriteUShort(buf, 0x130f) // 0x130f 精度8+6+5=21 小数5（10+5?）
+	transport.WriteUShort(buf, 0x130f) // 0x130f 精度8+6+5=21 小数5（10+5?）
 	dtBytes, dtLen := encodeDateTime(t)
-	util.WriteShort(buf, dtLen)
-	util.WriteBytes(buf, dtBytes)
+	transport.WriteShort(buf, dtLen)
+	transport.WriteBytes(buf, dtBytes)
 	return nil
 }
 
@@ -432,7 +438,7 @@ func (uv UValue) toDate(dLength int) (time.Time, bool) {
 	case UTime:
 		return uv.Time, true
 	case UString:
-		t, err := util.NewGDateTime(dLength).FillTemplate(uv.S)
+		t, err := typeconv.NewGDateTime(dLength).FillTemplate(uv.S)
 		if err != nil {
 			return time.Time{}, false
 		}

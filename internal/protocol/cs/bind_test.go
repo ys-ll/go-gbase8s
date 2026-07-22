@@ -123,7 +123,7 @@ func TestBindMessagePrintvalues(t *testing.T) {
 		},
 	}
 
-	err := msg.printvalues(buf)
+	err := msg.printValues(buf)
 	if err != nil {
 		t.Fatalf("unexpected printvalues error: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestBindMessagePrintvaluesMismatch(t *testing.T) {
 		},
 	}
 
-	err := msg.printvalues(buf)
+	err := msg.printValues(buf)
 	if err == nil {
 		t.Fatal("expected mismatch error")
 	}

@@ -4,42 +4,62 @@
 
 package gbase8s
 
-import "gitee.com/GBase8s/go-gbase8s/internal/biz"
+import (
+	"database/sql/driver"
 
-var commitHandle = func(conn *connection) error {
-	return biz.NewCommit(conn).Handle()
-}
+	"gitee.com/GBase8s/go-gbase8s/internal/biz"
+)
 
-var rollbackHandle = func(conn *connection) error {
-	return biz.NewRollback(conn).Handle()
-}
+var (
+	_ driver.Tx = (*tx)(nil)
+
+	commitHandle = func(conn *connection) error {
+		return biz.NewCommit(conn).Handle()
+	}
+
+	rollbackHandle = func(conn *connection) error {
+		return biz.NewRollback(conn).Handle()
+	}
+)
 
 type tx struct {
 	conn *connection
 }
 
 func (tx *tx) Commit() (err error) {
-	if tx.conn == nil || tx.conn.closed.Load() {
+	conn := tx.conn
+	if conn == nil {
 		return ErrInvalidConn
 	}
 
-	if err = commitHandle(tx.conn); err != nil {
-		return tx.conn.markBadConn(err)
+	if conn.closed.Load() {
+		err = conn.closedErr()
+		if err == nil {
+			err = ErrInvalidConn
+		}
+		return
 	}
 
+	err = commitHandle(conn)
 	tx.conn = nil
-	return nil
+	return conn.markBadConn(err)
 }
 
 func (tx *tx) Rollback() (err error) {
-	if tx.conn == nil || tx.conn.closed.Load() {
+	conn := tx.conn
+	if conn == nil {
 		return ErrInvalidConn
 	}
 
-	if err = rollbackHandle(tx.conn); err != nil {
-		return tx.conn.markBadConn(err)
+	if conn.closed.Load() {
+		err = conn.closedErr()
+		if err == nil {
+			err = ErrInvalidConn
+		}
+		return
 	}
 
+	err = rollbackHandle(conn)
 	tx.conn = nil
-	return nil
+	return conn.markBadConn(err)
 }

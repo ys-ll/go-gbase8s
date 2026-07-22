@@ -8,7 +8,7 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 type exits struct {
@@ -19,7 +19,7 @@ func NewExit() *exits {
 	return &exits{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXIT}}
 }
 
-func (e *exits) DecodeMsg(conn util.Transport) (*protocol.NilLogField, error) {
+func (e *exits) DecodeMsg(conn transport.Transport) (*protocol.NilLogField, error) {
 	res := &protocol.NilLogField{Name: constants.SQ_EXIT.String()}
 	return res, nil
 }

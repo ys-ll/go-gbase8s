@@ -9,6 +9,8 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,10 +21,11 @@ func NewFproutineResp() *fproutineResponse {
 	return &fproutineResponse{}
 }
 
-func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineResponse, error) {
+func (d *fproutineResponse) DecodeMsg(conn transport.Transport) (*protocol.FproutineResponse, error) {
+	op := util.Op("decode_fproutine")
 	buf, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_fproutine", util.KindIO, "failed to read fproutine response data", err)
+		return nil, op.Wrap(util.KindIO, "failed to read fproutine response data", err)
 	}
 	fieldCnt := binary.BigEndian.Uint16(buf)
 
@@ -30,28 +33,28 @@ func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineR
 	for i := 0; i < int(fieldCnt); i++ {
 		fieldsBuf, err := conn.ReadN(2)
 		if err != nil {
-			return nil, util.Wrap("decode_idescribe", util.KindIO, "failed to read field data", err)
+			return nil, op.Wrap(util.KindIO, "failed to read field data", err)
 		}
 		otype := int(binary.BigEndian.Uint16(fieldsBuf))
 		pv := protocol.PrintValue{
 			SqType: otype,
 		}
-		if !constants.IsSimpleType(otype) {
-			pv.OwnerName, err = util.ReadLenPrefixedStringBy2(conn)
+		if !typeconv.IsSimpleType(otype) {
+			pv.OwnerName, err = transport.ReadLenPrefixedStringBy2(conn)
 			if err != nil {
-				err = util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
+				err = op.Wrap(util.KindIO, "failed to read ownerName", err)
 				return nil, err
 			}
-			pv.ExtTypeName, err = util.ReadLenPrefixedStringBy2(conn)
+			pv.ExtTypeName, err = transport.ReadLenPrefixedStringBy2(conn)
 			if err != nil {
-				err = util.Wrap("get_type_ext_info", util.KindIO, "failed to read ownerName", err)
+				err = op.Wrap(util.KindIO, "failed to read ownerName", err)
 				return nil, err
 			}
 		}
 
 		attrBuf, err := conn.ReadN(4)
 		if err != nil {
-			return nil, util.Wrap("decode_idescribe", util.KindIO, "failed to read field length", err)
+			return nil, op.Wrap(util.KindIO, "failed to read field length", err)
 		}
 		pv.Indicator = binary.BigEndian.Uint16(attrBuf[0:2])
 		pv.Precision = binary.BigEndian.Uint16(attrBuf[2:4])
@@ -64,9 +67,9 @@ func (d *fproutineResponse) DecodeMsg(conn util.Transport) (*protocol.FproutineR
 			valByte, _ := conn.ReadN(8)
 			pv.Value = int(binary.BigEndian.Uint64(valByte))
 		case constants.SQLBOOL, constants.SQLLVARCHAR, constants.SQLSENDRECV, constants.SQLUDTVAR, constants.SQLUDTFIXED:
-			pv.Value, _ = util.ReadLenPrefixedByteBy4(conn)
+			pv.Value, _ = transport.ReadLenPrefixedByteBy4(conn)
 		default:
-			err = util.Newf("bind_input_field", util.KindInternal, "unsupported SQL type %d for field", otype)
+			err = op.Newf(util.KindInternal, "unsupported SQL type %d for field", otype)
 			return nil, err
 		}
 		pvs = append(pvs, pv)

@@ -4,21 +4,6 @@
 
 package constants
 
-const (
-	LayoutDt5  = "20060102150405.99999"
-	LayoutDate = "2006-01-02"
-
-	IndicatorNull    = -1 // value  null
-	IndicatorNotNull = 0  //value not null
-
-	Precision0 = 0
-
-	RwBufSize = 32000 // 最大读/写缓冲区大小
-
-	incompleteSqutype = "INCOMPLETE SQTYPE"
-	invalidData       = "INVALID DATA"
-)
-
 // 定义所有可能的数据库类型
 const (
 	SQLCHAR     = 0

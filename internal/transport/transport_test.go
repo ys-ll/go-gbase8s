@@ -2,7 +2,7 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package util
+package transport
 
 import (
 	"encoding/binary"

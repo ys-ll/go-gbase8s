@@ -10,6 +10,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -29,20 +30,20 @@ func NewGetroutine(signature string) *getroutine {
 
 func (g *getroutine) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(g.sqType)); err != nil {
-		return nil, util.Wrap("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
+	if err := transport.WriteUShort(&buf, uint16(g.sqType)); err != nil {
+		return nil, util.WrapError("encode_getroutine_type", util.KindIO, "failed to write protocol type", err)
 	}
-	if err := util.WritePad4LenBlkStr(&buf, g.signature); err != nil {
-		return nil, util.Wrap("encode_getroutine_signature", util.KindIO, "failed to write signature", err)
+	if err := transport.WritePad4LenBlkStr(&buf, g.signature); err != nil {
+		return nil, util.WrapError("encode_getroutine_signature", util.KindIO, "failed to write signature", err)
 	}
-	if err := util.WriteUShort(&buf, util.BoolToUInt16(g.sendFparam)); err != nil {
-		return nil, util.Wrap("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
+	if err := transport.WriteUShort(&buf, util.BoolToUInt16(g.sendFparam)); err != nil {
+		return nil, util.WrapError("encode_getroutine_sendFparam", util.KindIO, "failed to write sendFparam", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (g *getroutine) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return g.sqType.String(), []protocol.PacketAttribute{
+func (g *getroutine) PacketAttributes() (string, []transport.PacketAttribute) {
+	return g.sqType.String(), []transport.PacketAttribute{
 		{Key: "Signature", Value: g.signature},
 		{Key: "SendFparam", Value: g.sendFparam},
 	}
@@ -55,10 +56,10 @@ func NewGetroutineResp() *getroutineResponse {
 	return &getroutineResponse{}
 }
 
-func (g *getroutineResponse) DecodeMsg(conn util.Transport) (*protocol.GetroutineResponse, error) {
+func (g *getroutineResponse) DecodeMsg(conn transport.Transport) (*protocol.GetroutineResponse, error) {
 	handlerByte, err := conn.ReadN(4)
 	if err != nil {
-		return nil, util.Wrap("decode_getroutine_response", util.KindIO, "failed to read handle", err)
+		return nil, util.WrapError("decode_getroutine_response", util.KindIO, "failed to read handle", err)
 	}
 	handler := binary.BigEndian.Uint32(handlerByte)
 	resp := &protocol.GetroutineResponse{

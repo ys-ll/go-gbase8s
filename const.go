@@ -4,8 +4,6 @@
 
 package gbase8s
 
-const timeFormat = "5:04:05.000"
-
 const (
 	// 字符串类型
 	TypeChar      = "CHAR"

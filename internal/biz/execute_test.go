@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 func TestNewExecute(t *testing.T) {
-	conn := util.Transport(nil)
+	conn := transport.Transport(nil)
 
 	writer := func(string) ([]byte, error) {
 		return nil, nil
@@ -25,7 +25,7 @@ func TestNewExecute(t *testing.T) {
 		t.Fatal("expected Execute not nil")
 	}
 
-	if e.Executor == nil {
+	if e.executor == nil {
 		t.Fatal("expected Executor not nil")
 	}
 
@@ -66,7 +66,7 @@ func TestExecuteHandle(t *testing.T) {
 		}
 
 		ex := &Execute{
-			Executor: &mockExecPipe{
+			executor: &mockExecPipe{
 				resp: []interface{}{
 					&protocol.InsertDoneResponse{
 						RefSerialID: 100,
@@ -102,7 +102,7 @@ func TestExecuteHandle(t *testing.T) {
 		}
 
 		ex := &Execute{
-			Executor: &mockExecPipe{
+			executor: &mockExecPipe{
 				resp: []interface{}{
 					&protocol.InsertDoneResponse{
 						RefSerialID: 0,
@@ -134,7 +134,7 @@ func TestExecuteHandle(t *testing.T) {
 	t.Run("executor_error", func(t *testing.T) {
 
 		ex := &Execute{
-			Executor: &mockExecPipe{
+			executor: &mockExecPipe{
 				err: errors.New("pipe fail"),
 			},
 			LargeWriter: func(s string) ([]byte, error) {
@@ -151,7 +151,7 @@ func TestExecuteHandle(t *testing.T) {
 	t.Run("no_insertdone_use_done_serial", func(t *testing.T) {
 
 		ex := &Execute{
-			Executor: &mockExecPipe{
+			executor: &mockExecPipe{
 				resp: []interface{}{
 					&protocol.DoneResponse{
 						Rows:     5,

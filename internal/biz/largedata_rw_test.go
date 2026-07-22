@@ -138,7 +138,7 @@ func TestLargeDataHandleWriteData(t *testing.T) {
 			LoMap = make(map[string]uint32)
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			data, err := l.HandleWriteData("hello")
@@ -285,7 +285,7 @@ func TestLargeDataHandleReadData(t *testing.T) {
 			LoMap = make(map[string]uint32)
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			data, err := l.HandleReadData([]byte("blob"))

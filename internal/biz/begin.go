@@ -7,27 +7,29 @@ package biz
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Begin struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewBegin(conn util.Transport) *Begin {
+func NewBegin(conn transport.Transport) *Begin {
 	return &Begin{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("stmt_input_handle"),
 	}
 }
 
-// xactstat + eof
 func (b *Begin) Handle() error {
-	err := b.Executor.ExecuteSimple(
+	err := b.executor.ExecuteSimple(
 		cs.NewBeginMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return util.Wrap("begin_handle", util.KindProtocol, "failed to execute begin transaction", err)
+		return b.op.Wrap(util.KindProtocol, "failed to execute begin transaction", err)
 	}
 	return nil
 }

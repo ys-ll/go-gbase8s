@@ -7,6 +7,7 @@ package sc
 import (
 	"encoding/binary"
 
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -17,11 +18,12 @@ func NewBlobResp() *blobResponse {
 	return &blobResponse{}
 }
 
-func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
+func (c *blobResponse) DecodeMsg(conn transport.Transport) ([]byte, error) {
+	op := util.Op("decode_blob_data")
 	// 读取数据长度
 	buf, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_blob_data", util.KindIO, "failed to read blob data length", err)
+		return nil, op.Wrap(util.KindIO, "failed to read blob data length", err)
 	}
 
 	dataLen := binary.BigEndian.Uint16(buf[0:2])
@@ -35,7 +37,7 @@ func (c *blobResponse) DecodeMsg(conn util.Transport) ([]byte, error) {
 	}
 	data, err := conn.ReadN(int(dataLen))
 	if err != nil {
-		return nil, util.Wrap("decode_blob_data", util.KindIO, "failed to read blob data", err)
+		return nil, op.Wrap(util.KindIO, "failed to read blob data", err)
 	}
 
 	return data[:originLen], nil

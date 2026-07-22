@@ -41,7 +41,7 @@ func TestNewLargeData(t *testing.T) {
 		t.Fatal("nil")
 	}
 
-	if l.Executor == nil {
+	if l.executor == nil {
 		t.Fatal("nil executor")
 	}
 }
@@ -112,7 +112,7 @@ func TestLargeDataHanderID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			got, err := l.handerID(tt.sign)
@@ -225,7 +225,7 @@ func TestLargeDataCreateLoSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			fd, data, err := l.createLoSpec(1)
@@ -327,7 +327,7 @@ func TestLargeDataOpenLoSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			fd, err := l.openLoSpec(1, []byte("blob"))
@@ -422,7 +422,7 @@ func TestLargeDataStatLoSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			data, err := l.statLoSpec(1, 1)
@@ -469,7 +469,7 @@ func TestLargeDataWriteLo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			err := l.writeLo(1, 1, "abc")
@@ -538,7 +538,7 @@ func TestLargeDataReadLo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			data, err := l.readLo(1, 1, 10)
@@ -585,7 +585,7 @@ func TestLargeDataCloseLo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			l := &LargeData{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			err := l.closeLo(1, 1)

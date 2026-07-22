@@ -8,32 +8,29 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type Query struct {
-	Executor    PipeExecutor
+	executor    PipeExecutor
+	op          util.ErrCtx
 	LargeWriter func(string) ([]byte, error)
 }
 
-func NewQuery(conn util.Transport, writer func(string) ([]byte, error)) *Query {
+func NewQuery(conn transport.Transport, writer func(string) ([]byte, error)) *Query {
 	return &Query{
-		Executor:    NewPipeline(conn),
+		executor:    NewPipeline(conn),
 		LargeWriter: writer,
+		op:          util.Op("query_handle"),
 	}
 }
 
-//	exec := NewQuery(conn, func(str string) ([]byte, error) {
-//		return NewLargeData(conn).HandleWriteData(str)
-//	})
-//
-
-// describe + eof
 func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any) (desc *protocol.DescResponse, err error) {
 	cbackFunc := func(str string) ([]byte, error) {
 		return q.LargeWriter(str)
 	}
-	resp, err := q.Executor.Execute(
+	resp, err := q.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
 		cs.NewBindMsg(args, idesc, cbackFunc),
@@ -41,7 +38,7 @@ func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any)
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("query_handle", util.KindProtocol, "failed to execute query", err)
+		return nil, q.op.Wrap(util.KindProtocol, "failed to execute query", err)
 	}
 	for _, response := range resp {
 		switch r := response.(type) {

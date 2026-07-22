@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -18,12 +18,12 @@ type BaseMessage struct {
 
 func (b *BaseMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(b.SQType)); err != nil {
-		return nil, util.Wrap("encode_base_message", util.KindIO, "failed to write message type", err)
+	if err := transport.WriteUShort(&buf, uint16(b.SQType)); err != nil {
+		return nil, util.WrapError("encode_base_message", util.KindIO, "failed to write message type", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (b *BaseMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return b.SQType.String(), []protocol.PacketAttribute{}
+func (b *BaseMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return b.SQType.String(), []transport.PacketAttribute{}
 }

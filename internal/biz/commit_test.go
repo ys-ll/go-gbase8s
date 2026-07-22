@@ -28,7 +28,7 @@ func TestNewCommit(t *testing.T) {
 		t.Fatal("expected commit not nil")
 	}
 
-	if c.Executor == nil {
+	if c.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestCommitHandle(t *testing.T) {
 		}
 
 		c := &Commit{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := c.Handle(); err != nil {
@@ -63,7 +63,7 @@ func TestCommitHandle(t *testing.T) {
 		}
 
 		c := &Commit{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := c.Handle()

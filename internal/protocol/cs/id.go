@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -25,18 +25,19 @@ func NewIdMsg(stmtId uint16) *idMessage {
 }
 
 func (i *idMessage) EncodeMsg() ([]byte, error) {
+	op := util.Op("encode_id")
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(i.sqType)); err != nil {
-		return nil, util.Wrap("encode_id", util.KindIO, "failed to write message type", err)
+	if err := transport.WriteUShort(&buf, uint16(i.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(i.stmtId)); err != nil {
-		return nil, util.Wrap("encode_id", util.KindIO, "failed to write statement id", err)
+	if err := transport.WriteUShort(&buf, uint16(i.stmtId)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write statement id", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (i *idMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return i.sqType.String(), []protocol.PacketAttribute{
+func (i *idMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return i.sqType.String(), []transport.PacketAttribute{
 		{Key: "StmtId", Value: i.stmtId},
 	}
 }

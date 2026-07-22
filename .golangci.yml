@@ -1,22 +1,26 @@
 # .golangci.yml
+version: "2"
+
 linters:
-  disable-all: true   # 关闭所有默认linter
+  default: none
   enable:
-    - staticcheck   # 静态分析
-    - govet         # 官方vet
-    # - errcheck      # 未处理的error
-    - goconst       # 重复字符串
-    - gofmt         # 格式检查
-    - gosimple      # 代码简化建议
+    - staticcheck
+    - govet
+    # - errcheck
+    # - goconst
 
-linters-settings:
-  goconst:
-    min-len: 3
-    min-occurrences: 2
+  settings:
+    goconst:
+      min-len: 3
+      min-occurrences: 2
 
-issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - goconst   # 测试文件不检查重复字符串
-        - errcheck  # 测试文件放宽 error 检查
+  exclusions:
+    rules:
+      - path: "_test\\.go"
+        linters:
+          - goconst
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt

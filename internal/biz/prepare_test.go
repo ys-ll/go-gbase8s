@@ -46,7 +46,7 @@ func TestNewPrepare(t *testing.T) {
 		t.Fatal("nil prepare")
 	}
 
-	if p.Executor == nil {
+	if p.executor == nil {
 		t.Fatal("nil executor")
 	}
 
@@ -222,7 +222,7 @@ func TestPrepareHandle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			p := &Prepare{
-				Executor:  tt.exec,
+				executor:  tt.exec,
 				StmtInput: tt.stmtInput,
 			}
 

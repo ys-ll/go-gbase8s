@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -28,20 +28,21 @@ func NewCommandMsg(sql string) *commandMessage {
 
 func (c *commandMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(c.sqType)); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_command")
+	if err := transport.WriteUShort(&buf, uint16(c.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUShort(&buf, c.bindNum); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO, "failed to write bind number", err)
+	if err := transport.WriteUShort(&buf, c.bindNum); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write bind number", err)
 	}
-	if err := util.WritePad4LenBlkStr(&buf, c.sql); err != nil {
-		return nil, util.Wrap("encode_command", util.KindIO, "failed to write sql statement", err)
+	if err := transport.WritePad4LenBlkStr(&buf, c.sql); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write sql statement", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (c *commandMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return c.sqType.String(), []protocol.PacketAttribute{
+func (c *commandMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return c.sqType.String(), []transport.PacketAttribute{
 		{Key: "BindNum", Value: c.bindNum},
 		{Key: "SQL", Value: util.CompressWhitespace(c.sql)},
 	}

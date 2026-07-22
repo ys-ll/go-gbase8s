@@ -5,51 +5,45 @@
 package gbase8s
 
 import (
-	"bufio"
 	"context"
 	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/biz"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/asf"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-// 支持的 sqlmode 白名单
-var validSqlModes = map[string]struct{}{
-	"oracle": {},
-	"mysql":  {},
-}
-
-type connection struct {
-	cfg       *Config
-	conn      net.Conn
-	connector *connector
-	mu        sync.Mutex
-	reader    *bufio.Reader
-	writer    writerFlusher
-	debug     bool
-	unread    []byte // 👈 新增：协议层退回缓冲
-
-	closech chan struct{}
-	closed  atomic.Bool
-}
+const (
+	defaultNetwork   = "tcp"
+	defaultKeepAlive = 30 * time.Second
+)
 
 var (
+	_ driver.SessionResetter = (*connection)(nil)
+	_ driver.Validator       = (*connection)(nil)
+	_ driver.ExecerContext   = (*connection)(nil)
+	_ driver.Pinger          = (*connection)(nil)
+
 	connDialContext = func(ctx context.Context, network string, addr string) (net.Conn, error) {
-		return (&net.Dialer{
-			KeepAlive: 30 * time.Second,
-		}).DialContext(ctx, network, addr)
+		return (&net.Dialer{KeepAlive: defaultKeepAlive}).DialContext(ctx, network, addr)
 	}
 
-	connASFHandle = func(a *biz.ASF) error {
-		return a.Handle()
+	connASFHandle = func(c *connection) error {
+		pf := asf.PF{
+			Name:    c.cfg.User,
+			Pwd:     c.cfg.Passwd,
+			SrvName: c.cfg.GbasedbtServer,
+			DBName:  c.cfg.DBName,
+			Params:  c.cfg.Params,
+		}
+		return biz.NewASF(c, pf).Handle()
 	}
 
 	connHandshake = func(c *connection) error {
@@ -79,69 +73,69 @@ var (
 	connExits = func(c *connection) error {
 		return biz.NewExits(c).Handle()
 	}
+
+	// 支持的 sqlmode 白名单
+	validSqlMode = map[string]struct{}{
+		"oracle": {},
+		"mysql":  {},
+	}
 )
 
-func newConnection(connector *connector) *connection {
-	cfg := connector.cfg
-	c := &connection{
-		cfg:       cfg,
-		connector: connector,
-		closech:   make(chan struct{}),
-		debug:     cfg.EnableLog,
-	}
-	return c
+type atomicErr struct {
+	v atomic.Value
 }
 
-func (c *connection) error() error {
-	if c.closed.Load() {
-		return ErrInvalidConn
+type errHolder struct {
+	err error
+}
+
+func (ae *atomicErr) Set(err error) {
+	ae.v.Store(errHolder{err: err})
+}
+func (ae *atomicErr) Value() error {
+	if h, ok := ae.v.Load().(errHolder); ok {
+		return h.err
 	}
 	return nil
 }
 
-func (c *connection) cleanup() {
-	if c.closed.Swap(true) {
-		return
-	}
-	close(c.closech)
+type connection struct {
+	cfg *Config
+	transport.Transport
+	watcher  chan<- context.Context
+	watching bool
+	finished chan<- struct{}
+	closech  chan struct{}
+	closed   atomic.Bool
+	canceled atomicErr
+}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.conn != nil {
-		_ = c.conn.Close()
+func newConnection(connector *connector) *connection {
+	return &connection{
+		cfg:     connector.cfg,
+		closech: make(chan struct{}),
 	}
 }
 
-func (c *connection) markBadConn(err error) error {
-	if c == nil {
-		return err
+func (c *connection) Close() (err error) {
+	if !c.closed.Load() {
+		err = connExits(c)
 	}
-	var driverErr *util.DriverError // zyf 判断有问题  什情况下重试 逻辑没有给出
-	if errors.As(err, &driverErr) && driverErr.Kind != util.KindTimeout {
-		//log.Printf("[ERROR] failed to %s; detail error is %+v", util.PublicError(err), err) //zyf 什么时候显示加开关
-		return util.PublicError(err)
-	}
-	return driver.ErrBadConn
+	c.discard()
+	return err
 }
 
-// Ping verifies the connection is still alive
-func (c *connection) Ping(ctx context.Context) error {
+func (c *connection) Ping(ctx context.Context) (err error) {
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
 
-	// 应该传入 ctx 给 Handle，让它能感知取消
-	return connPing(c)
-}
-
-func (c *connection) Close() (err error) {
-	if c.closed.Load() {
-		return nil
+	if err = c.watchContext(ctx); err != nil {
+		return
 	}
-	err = connExits(c) // 最后返回，下面还要继续清理
+	defer c.stopWatching()
 
-	c.cleanup()
-	return err
+	return connPing(c)
 }
 
 func (c *connection) Prepare(query string) (driver.Stmt, error) {
@@ -165,29 +159,23 @@ func (c *connection) Prepare(query string) (driver.Stmt, error) {
 }
 
 func (c *connection) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	if err := ctx.Err(); err != nil {
+	if err := c.watchContext(ctx); err != nil {
 		return nil, err
 	}
 
-	stmtCh := make(chan struct {
-		stmt driver.Stmt
-		err  error
-	}, 1)
-
-	go func() {
-		stmt, err := c.Prepare(query)
-		stmtCh <- struct {
-			stmt driver.Stmt
-			err  error
-		}{stmt, err}
-	}()
+	stmt, err := c.Prepare(query)
+	c.stopWatching()
+	if err != nil {
+		return nil, err
+	}
 
 	select {
-	case res := <-stmtCh:
-		return res.stmt, res.err
 	case <-ctx.Done():
+		stmt.Close()
 		return nil, ctx.Err()
+	default:
 	}
+	return stmt, nil
 }
 
 func (c *connection) Begin() (driver.Tx, error) {
@@ -195,37 +183,24 @@ func (c *connection) Begin() (driver.Tx, error) {
 }
 
 func (c *connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	if err := ctx.Err(); err != nil {
+	if c.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+
+	if err := c.watchContext(ctx); err != nil {
 		return nil, err
 	}
+	defer c.stopWatching()
 
-	// 设置事务隔离级别  是否支持 ？？？
-	txCh := make(chan struct {
-		tx  driver.Tx
-		err error
-	}, 1)
-
-	go func() {
-		tx, err := c.begin(opts.ReadOnly)
-		txCh <- struct {
-			tx  driver.Tx
-			err error
-		}{tx, err}
-	}()
-
-	select {
-	case res := <-txCh:
-		return res.tx, res.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return c.begin(opts.ReadOnly)
 }
 
 func (c *connection) begin(readOnly bool) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
-	_ = readOnly // 是否支持
+
+	_ = readOnly
 	err := connBegin(c)
 	if err != nil {
 		return nil, c.markBadConn(err)
@@ -238,8 +213,16 @@ func (c *connection) ExecContext(ctx context.Context, query string, args []drive
 	if err != nil {
 		return nil, err
 	}
+
+	if err := c.watchContext(ctx); err != nil {
+		return nil, err
+	}
+	defer c.stopWatching()
+
 	return c.Exec(query, dargs)
+
 }
+
 func (c *connection) Exec(query string, args []driver.Value) (driver.Result, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
@@ -260,121 +243,188 @@ func (c *connection) Exec(query string, args []driver.Value) (driver.Result, err
 	return &result, nil
 }
 
-// 方便自己执行sql
 func (c *connection) exec(query string) error {
 	if c.closed.Load() {
 		return driver.ErrBadConn
 	}
 
 	_, _, err := connRawExecute(c, query)
-	if err != nil {
-		return c.markBadConn(err)
-	}
-	return nil
+	return c.markBadConn(err)
 }
-
 func (c *connection) Query(query string, args []driver.Value) (driver.Rows, error) {
 	return nil, driver.ErrSkip
 }
 
 func (c *connection) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	dargs, err := namedValueToValue(args)
-	if err != nil {
-		return nil, err
-	}
-	return c.Query(query, dargs)
+	return nil, driver.ErrSkip
 }
 
 func (c *connection) ResetSession(ctx context.Context) error {
+	if c.closed.Load() {
+		return ErrInvalidConn
+	}
 	return nil
 }
 
 func (c *connection) IsValid() bool {
-	return true
+	return !c.closed.Load()
 }
 
-var _ driver.SessionResetter = &connection{}
-var _ driver.Validator = &connection{}
-
-// Dial → SetDeadline → InitIO → Auth → Handshake → ClearDeadline → Return
 func (c *connection) connectWithContext(ctx context.Context) error {
-	// 1. timeout
+	tmctx := ctx
 	if c.cfg.Timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
+		tmctx, cancel = context.WithTimeout(ctx, c.cfg.Timeout)
 		defer cancel()
 	}
 
-	// 2. dial
-	conn, err := connDialContext(ctx, "tcp", c.cfg.Addr)
+	t, err := transport.Dial(tmctx, defaultNetwork, c.cfg.Addr, transport.Options{
+		KeepAlive: defaultKeepAlive,
+		// TLSConfig:    c.cfg.TLSConfig, // todo 如果以后要支持TLS,这里传进去就行
+		WireTrace:    c.cfg.WireTrace,
+		ReadTimeout:  c.cfg.ReadTimeout,
+		WriteTimeout: c.cfg.WriteTimeout,
+	})
 	if err != nil {
-		return fmt.Errorf("failed to connect to database at %s: %w", c.cfg.Addr, err)
+		return fmt.Errorf("connect database at %s failed: %w", c.cfg.Addr, err)
 	}
 
-	if c.debug {
-		conn = &LoggingConn{Conn: conn}
+	c.Transport = t
+
+	c.startCancelWatcher()
+	if err := c.watchContext(ctx); err != nil {
+		c.discard()
+		return err
 	}
 
-	// 3. ensure close on fail
-	success := false
-	defer func() {
-		if !success {
-			conn.Close()
-		}
-	}()
-
-	// authenticate 和 handshake 里的 Read/Write 就会受这个时间控制
-	if deadline, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(deadline)
-	}
-
-	// 4. init io
-	c.conn = conn
-	c.reader = bufio.NewReader(conn)
-	c.writer = bufio.NewWriter(conn)
-
-	// 5. do handshake
-	asfHandler := biz.ASF{
-		Conn: c,
-		PF: asf.PF{
-			Name:    c.cfg.User,
-			Pwd:     c.cfg.Passwd,
-			SrvName: c.cfg.GbasedbtServer,
-			DBName:  c.cfg.DBName,
-			Params:  c.cfg.Params,
-		},
-	}
-
-	if err := connASFHandle(&asfHandler); err != nil {
+	if err = connASFHandle(c); err != nil {
+		c.discard()
 		return fmt.Errorf("authentication failed: %w", util.PublicError(err))
 	}
 
 	if err = connHandshake(c); err != nil {
+		c.discard()
 		return fmt.Errorf("handshake failed: %w", util.PublicError(err))
 	}
 
 	if err = connDBOpen(c, c.cfg.DBName); err != nil {
-		return fmt.Errorf("failed to open database %q: %w", c.cfg.DBName, util.PublicError(err))
+		c.discard()
+		return fmt.Errorf("open database %q failed: %w", c.cfg.DBName, util.PublicError(err))
 	}
 
 	if c.cfg.Sqlmode != "" {
-		if _, ok := validSqlModes[c.cfg.Sqlmode]; ok { // 不在白名单中忽略
-			if err := c.exec(fmt.Sprintf("SET ENVIRONMENT sqlmode '%s'", c.cfg.Sqlmode)); err != nil {
-				return fmt.Errorf("failed to set sqlmode %q: %w", c.cfg.Sqlmode, err)
+		if _, ok := validSqlMode[c.cfg.Sqlmode]; ok {
+			if err = c.exec(fmt.Sprintf("SET ENVIRONMENT sqlmode '%s'", c.cfg.Sqlmode)); err != nil {
+				c.Close()
+				return fmt.Errorf("set sqlmode %q failed: %w", c.cfg.Sqlmode, err)
 			}
 		}
 	}
 
 	if c.cfg.LockModeWait > 0 {
-		if err := c.exec(fmt.Sprintf("SET LOCK MODE TO WAIT %d", c.cfg.LockModeWait)); err != nil {
-			return fmt.Errorf("failed to set lock mode: %w", err)
+		if err = c.exec(fmt.Sprintf("SET LOCK MODE TO WAIT %d", c.cfg.LockModeWait)); err != nil {
+			c.Close()
+			return fmt.Errorf("set lock mode failed: %w", err)
 		}
 	}
 
-	success = true
-	// 在返回前清除 deadline
-	if _, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(time.Time{})
+	return nil
+}
+
+func (c *connection) markBadConn(err error) error {
+	if err == nil {
+		return nil
+	}
+	var driverErr *util.DriverError
+	if errors.As(err, &driverErr) {
+		if ok := util.IsBadConnCode(driverErr.Code); ok {
+			return driver.ErrBadConn
+		}
+		return util.PublicError(err)
+	}
+	return err
+}
+
+func (c *connection) closedErr() error {
+	if c.closed.Load() {
+		if err := c.canceled.Value(); err != nil {
+			return err
+		}
+		return ErrInvalidConn
 	}
 	return nil
+}
+
+func (c *connection) discard() {
+	if c.closed.Swap(true) {
+		return
+	}
+
+	close(c.closech)
+
+	t := c.Transport
+	if t == nil {
+		return
+	}
+	t.Close()
+}
+
+func (c *connection) cancel(err error) {
+	c.canceled.Set(err)
+	c.discard()
+}
+
+func (c *connection) stopWatching() {
+	if !c.watching || c.finished == nil {
+		return
+	}
+	select {
+	case c.finished <- struct{}{}:
+		c.watching = false
+	case <-c.closech:
+	}
+}
+
+func (c *connection) watchContext(ctx context.Context) error {
+	if c.watching {
+		c.discard()
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if ctx.Done() == nil {
+		return nil
+	}
+	if c.watcher == nil {
+		return nil
+	}
+	c.watching = true
+	c.watcher <- ctx
+	return nil
+}
+
+func (c *connection) startCancelWatcher() {
+	watcher := make(chan context.Context, 1)
+	c.watcher = watcher
+	finished := make(chan struct{})
+	c.finished = finished
+	go func() {
+		for {
+			var ctx context.Context
+			select {
+			case ctx = <-watcher:
+			case <-c.closech:
+				return
+			}
+
+			select {
+			case <-ctx.Done():
+				c.cancel(ctx.Err())
+			case <-finished:
+			case <-c.closech:
+				return
+			}
+		}
+	}()
 }

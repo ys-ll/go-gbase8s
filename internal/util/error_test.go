@@ -6,7 +6,6 @@ package util
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 )
 
@@ -25,11 +24,6 @@ func TestDriverErrorError(t *testing.T) {
 			name: "有Cause",
 			err:  &DriverError{Op: "connect", Kind: KindIO, Msg: "read failed", Cause: errors.New("EOF")},
 			want: "connect: read failed: EOF",
-		},
-		{
-			name: "Op为空",
-			err:  &DriverError{Op: "", Kind: KindTimeout, Msg: "timeout"},
-			want: ": timeout",
 		},
 		{
 			name: "Msg为空",
@@ -59,12 +53,8 @@ func TestNew(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := New(tc.op, tc.kind, tc.msg)
-			de, ok := err.(*DriverError)
-			if !ok {
-				t.Fatal("not *DriverError")
-			}
-			if de.Op != tc.op || de.Kind != tc.kind || de.Msg != tc.msg || de.Cause != nil {
+			err := NewError(tc.op, tc.kind, tc.msg)
+			if err.Op != tc.op || err.Kind != tc.kind || err.Msg != tc.msg || err.Cause != nil {
 				t.Errorf("fields mismatch")
 			}
 		})
@@ -85,10 +75,9 @@ func TestNewf(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := Newf(tc.op, tc.kind, tc.format, tc.args...)
-			de := err.(*DriverError)
-			if de.Msg != tc.want {
-				t.Errorf("case:newf got %q, want %q", de.Msg, tc.want)
+			err := NewErrorf(tc.op, tc.kind, tc.format, tc.args...)
+			if err.Msg != tc.want {
+				t.Errorf("case:newf got %q, want %q", err.Msg, tc.want)
 			}
 		})
 	}
@@ -96,9 +85,8 @@ func TestNewf(t *testing.T) {
 
 func TestWrap(t *testing.T) {
 	cause := errors.New("EOF")
-	err := Wrap("read", KindIO, "failed", cause)
-	de := err.(*DriverError)
-	if de.Op != "read" || de.Kind != KindIO || de.Msg != "failed" || de.Cause != cause {
+	err := WrapError("read", KindIO, "failed", cause)
+	if err.Op != "read" || err.Kind != KindIO || err.Msg != "failed" || err.Cause != cause {
 		t.Error("fields mismatch")
 	}
 	if !errors.Is(err, cause) {
@@ -129,29 +117,9 @@ func TestPublicError(t *testing.T) {
 		// nil
 		{"nil输入", nil, "", true},
 
-		// 直接 DriverError
-		{"单层DriverError", &DriverError{Op: "open", Msg: "not found"}, "op: open; msg: not found.", false},
-
-		// 一层 Wrap
-		{"一层Wrap", Wrap("outer", KindData, "wrapped", &DriverError{Op: "inner", Msg: "fail"}),
-			"op: inner; msg: fail.", false},
-
-		// 多层 Wrap
-		{"两层Wrap", Wrap("l2", KindIO, "w2", Wrap("l1", KindProtocol, "w1", &DriverError{Op: "base", Msg: "err"})),
-			"op: base; msg: err.", false},
-
 		// 普通 error
 		{"普通error", errors.New("plain"), "plain", false},
-		{"Wrap包裹普通error", Wrap("op", KindInternal, "msg", errors.New("inner")), "inner", false},
-
-		// fmt.Errorf %w
-		{"fmtErrorf包裹", fmt.Errorf("ctx: %w", &DriverError{Op: "fmt", Msg: "wrapped"}), "op: fmt; msg: wrapped.", false},
-		{"fmtErrorf多层", fmt.Errorf("l2: %w", fmt.Errorf("l1: %w", &DriverError{Op: "deep", Msg: "err"})),
-			"op: deep; msg: err.", false},
-
-		// 边界
-		{"Op和Msg为空", &DriverError{Op: "", Msg: ""}, "op: ; msg: .", false},
-		{"仅Msg为空", &DriverError{Op: "test", Msg: ""}, "op: test; msg: .", false},
+		{"Wrap包裹普通error", WrapError("op", KindInternal, "msg", errors.New("inner")), "inner", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

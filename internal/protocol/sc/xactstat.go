@@ -9,6 +9,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,10 +20,10 @@ func NewXactstatResp() *xactstatResponse {
 	return &xactstatResponse{}
 }
 
-func (x *xactstatResponse) DecodeMsg(conn util.Transport) (*protocol.XactstatResponse, error) {
+func (x *xactstatResponse) DecodeMsg(conn transport.Transport) (*protocol.XactstatResponse, error) {
 	buf, err := conn.ReadN(6)
 	if err != nil {
-		return nil, util.Wrap("decode_xactstat", util.KindIO, "failed to read xactstat response data", err)
+		return nil, util.WrapError("decode_xactstat", util.KindIO, "failed to read xactstat response data", err)
 	}
 	resp := &protocol.XactstatResponse{
 		SqType:   constants.SQ_XACTSTAT,

@@ -30,13 +30,13 @@ func TestNewRawExecute(t *testing.T) {
 		t.Fatal("expected raw execute not nil")
 	}
 
-	if r.Executor == nil {
+	if r.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 
-	_, ok := r.Executor.(*Pipeline)
+	_, ok := r.executor.(*Pipeline)
 	if !ok {
-		t.Fatalf("expected *Pipeline, got %T", r.Executor)
+		t.Fatalf("expected *Pipeline, got %T", r.executor)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestRawExecuteHandle(t *testing.T) {
 			},
 		}
 
-		r := &RawExecute{Executor: mock}
+		r := &RawExecute{executor: mock}
 
 		affected, id, err := r.Handle("insert sql")
 		if err != nil {
@@ -90,7 +90,7 @@ func TestRawExecuteHandle(t *testing.T) {
 			},
 		}
 
-		r := &RawExecute{Executor: mock}
+		r := &RawExecute{executor: mock}
 
 		_, id, err := r.Handle("insert sql")
 		if err != nil {
@@ -114,7 +114,7 @@ func TestRawExecuteHandle(t *testing.T) {
 			},
 		}
 
-		r := &RawExecute{Executor: mock}
+		r := &RawExecute{executor: mock}
 
 		affected, id, err := r.Handle("update sql")
 		if err != nil {
@@ -137,7 +137,7 @@ func TestRawExecuteHandle(t *testing.T) {
 			},
 		}
 
-		r := &RawExecute{Executor: mock}
+		r := &RawExecute{executor: mock}
 
 		_, _, err := r.Handle("sql")
 		if err == nil {

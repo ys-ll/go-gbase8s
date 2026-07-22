@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/util"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 // --- mock Transport ---
@@ -66,7 +66,7 @@ func TestNewEof(t *testing.T) {
 func TestDecodeMsg(t *testing.T) {
 	tests := []struct {
 		name         string
-		conn         util.Transport
+		conn         transport.Transport
 		expectedName string
 		expectErr    bool
 		expectNil    bool

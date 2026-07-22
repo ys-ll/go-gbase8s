@@ -40,7 +40,7 @@ func TestNewQuery(t *testing.T) {
 	if q == nil {
 		t.Fatal("nil")
 	}
-	if q.Executor == nil {
+	if q.executor == nil {
 		t.Fatal("executor nil")
 	}
 	if q.LargeWriter == nil {
@@ -68,7 +68,7 @@ func TestQueryHandle(t *testing.T) {
 		{
 			name: "executor error",
 			q: &Query{
-				Executor: &mockQueryExec{
+				executor: &mockQueryExec{
 					err: errors.New("x"),
 				},
 				LargeWriter: writerOK,
@@ -79,7 +79,7 @@ func TestQueryHandle(t *testing.T) {
 		{
 			name: "no desc response",
 			q: &Query{
-				Executor: &mockQueryExec{
+				executor: &mockQueryExec{
 					resp: []any{"noise"},
 				},
 				LargeWriter: writerOK,
@@ -90,7 +90,7 @@ func TestQueryHandle(t *testing.T) {
 		{
 			name: "valid desc response",
 			q: &Query{
-				Executor: &mockQueryExec{
+				executor: &mockQueryExec{
 					resp: []any{
 						&protocol.DescResponse{},
 					},
@@ -104,7 +104,7 @@ func TestQueryHandle(t *testing.T) {
 		{
 			name: "mixed responses",
 			q: &Query{
-				Executor: &mockQueryExec{
+				executor: &mockQueryExec{
 					resp: []any{
 						"noise",
 						&protocol.DescResponse{},
@@ -120,7 +120,7 @@ func TestQueryHandle(t *testing.T) {
 		{
 			name: "writer still works",
 			q: &Query{
-				Executor: &mockQueryExec{
+				executor: &mockQueryExec{
 					resp: []any{
 						&protocol.DescResponse{},
 					},

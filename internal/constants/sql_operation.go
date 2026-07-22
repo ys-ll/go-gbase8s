@@ -16,7 +16,7 @@ const (
 	INFO_MAX
 )
 
-//go:generate stringer -type=ProtocolType -output=sq_type_string.go
+//go:generate stringer -type=ProtocolType -output=sql_operation_string.go
 type ProtocolType uint16
 
 // 协议类型常量定义，用于标识不同的SQL操作命令

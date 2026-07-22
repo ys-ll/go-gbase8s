@@ -2,18 +2,38 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package gbase8s
+package transport
 
 import (
 	"fmt"
+	"net"
+	"time"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 )
 
-func readBool(input string) (value bool, valid bool) {
-	switch input {
-	case "1", "true", "TRUE", "True":
-		return true, true
-	case "0", "false", "FALSE", "False":
-		return false, true
+// + debug conn not log
+type wireTraceConn struct {
+	net.Conn
+}
+
+func (wtc *wireTraceConn) Write(b []byte) (n int, err error) {
+	n, err = wtc.Conn.Write(b)
+	if n > 0 {
+		now := time.Now().Format(time.StampMilli)
+		fmt.Printf("[TRACE][SEND][%s][%s] → %x\n", now, typeconv.GetSqName(b), b)
+		printHexDump(b)
+	}
+	return
+}
+
+func (wtc *wireTraceConn) Read(b []byte) (n int, err error) {
+	n, err = wtc.Conn.Read(b)
+	if n > 0 {
+		now := time.Now().Format(time.StampMilli)
+		received := b[:n]
+		fmt.Printf("[TRACE][RECV][%s][%s] ← %x\n", now, typeconv.GetSqName(b), received)
+		printHexDump(received)
 	}
 	return
 }
@@ -53,12 +73,4 @@ func printHexDump(data []byte) {
 		}
 		fmt.Println()
 	}
-}
-
-// 自定义min函数（针对int类型，适配你的len场景）
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

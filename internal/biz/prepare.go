@@ -10,6 +10,7 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -17,28 +18,29 @@ type StmtInputHandler interface {
 	Handle(stmtID uint16) (*protocol.IdescResponse, error)
 }
 type Prepare struct {
-	Executor  PipeExecutor
+	executor  PipeExecutor
+	op        util.ErrCtx
 	StmtInput StmtInputHandler
 }
 
-func NewPrepare(conn util.Transport) *Prepare {
+func NewPrepare(conn transport.Transport) *Prepare {
 	return &Prepare{
-		Executor:  NewPipeline(conn),
+		executor:  NewPipeline(conn),
 		StmtInput: NewStmtInput(conn),
+		op:        util.Op("prepare_handle"),
 	}
 }
 
-// describe + insert done + done + cost + eof
 func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protocol.IdescResponse, err error) {
 	bnum := countSQLPlaceholders(sql)
-	resp, err := p.Executor.Execute(
+	resp, err := p.executor.Execute(
 		cs.NewPrepareMsg(bnum, sql),
 		cs.NewNdescribeMsg(),
 		cs.NewWantdoneMsg(),
 		bidir.NewEof(),
 	)
 	if err != nil {
-		err = util.Wrap("prepare_handle", util.KindProtocol, "failed to execute pipeline", err)
+		err = p.op.Wrap(util.KindProtocol, "failed to execute pipeline", err)
 		return
 	}
 
@@ -51,7 +53,7 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 		}
 	}
 	if desc == nil {
-		err = util.New("prepare_handle", util.KindTypeMismatch, "get desc response error")
+		err = p.op.New(util.KindTypeMismatch, "get desc response error")
 		return
 	}
 
@@ -59,7 +61,7 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 	if bnum > 0 {
 		idesc, err = p.StmtInput.Handle(desc.StmtID)
 		if err != nil {
-			err = util.Wrap("prepare_handle", util.KindProtocol, "get stmt input result response error", err)
+			err = p.op.Wrap(util.KindProtocol, "get stmt input result response error", err)
 			return
 		}
 	}

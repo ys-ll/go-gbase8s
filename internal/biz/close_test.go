@@ -28,7 +28,7 @@ func TestNewClose(t *testing.T) {
 		t.Fatal("expected close not nil")
 	}
 
-	if c.Executor == nil {
+	if c.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -45,7 +45,7 @@ func TestCloseHandle(t *testing.T) {
 		}
 
 		c := &Close{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := c.Handle(100); err != nil {
@@ -63,7 +63,7 @@ func TestCloseHandle(t *testing.T) {
 		}
 
 		c := &Close{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := c.Handle(100)

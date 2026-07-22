@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -28,17 +28,18 @@ func NewCurnameMsg() *curnameMessage {
 
 func (c *curnameMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(c.sqType)); err != nil {
-		return nil, util.Wrap("encode_curname", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_curname")
+	if err := transport.WriteUShort(&buf, uint16(c.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WritePadLenBlkStr(&buf, cursorName); err != nil {
-		return nil, util.Wrap("encode_curname", util.KindIO, "failed to write cursor name", err)
+	if err := transport.WritePadLenBlkStr(&buf, cursorName); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write cursor name", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (c *curnameMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return c.sqType.String(), []protocol.PacketAttribute{
+func (c *curnameMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return c.sqType.String(), []transport.PacketAttribute{
 		{Key: "CursorName", Value: c.cursorName},
 	}
 }

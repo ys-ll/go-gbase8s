@@ -10,7 +10,14 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
+)
+
+var (
+	// 应该是什么值呢 协议交互先固定
+	sendProto = []byte{0xff, 0xfe, 0x9f, 0xfe, 0x74, 0xaa, 0x72, 0x93, 0x14}
+	//recvProto = []byte{0xbd, 0xbe, 0x9f, 0xfe, 0x7f, 0xb7, 0xff, 0xef, 0xf0}
 )
 
 type protocols struct {
@@ -21,36 +28,38 @@ type protocols struct {
 func NewProtocols() *protocols {
 	return &protocols{
 		sqType:    constants.SQ_PROTOCOLS,
-		sendProto: constants.SendProto,
+		sendProto: sendProto,
 	}
 }
 
 func (p *protocols) EncodeMsg() ([]byte, error) {
+	op := util.Op("encode_protocols")
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(p.sqType)); err != nil {
-		return nil, util.Wrap("encode_protocols", util.KindIO, "failed to write protocol type", err)
+	if err := transport.WriteUShort(&buf, uint16(p.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol type", err)
 	}
-	if err := util.WritePadLenBlkStr(&buf, string(p.sendProto)); err != nil {
-		return nil, util.Wrap("encode_protocols", util.KindIO, "failed to write protocol data", err)
+	if err := transport.WritePadLenBlkStr(&buf, string(p.sendProto)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write protocol data", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (p *protocols) DecodeMsg(conn util.Transport) (*protocol.ProtocolsResponse, error) {
+func (p *protocols) DecodeMsg(conn transport.Transport) (*protocol.ProtocolsResponse, error) {
+	op := util.Op("decode_protocols_response")
 	header, err := conn.ReadN(2)
 	if err != nil {
-		return nil, util.Wrap("decode_protocols_response", util.KindIO, "failed to read header (sqType + len)", err)
+		return nil, op.Wrap(util.KindIO, "failed to read header (sqType + len)", err)
 	}
 	strLen := binary.BigEndian.Uint16(header[0:2])
 
 	const maxRespLen = 10 * 1024 * 1024 // 10MB
 	if int(strLen) > maxRespLen {
-		return nil, util.Newf("decode_protocols_response", util.KindProtocol, "response length too large: %d", strLen)
+		return nil, op.Newf(util.KindProtocol, "response length too large: %d", strLen)
 	}
 
 	data, err := conn.ReadN(int(strLen + 1))
 	if err != nil {
-		return nil, util.Wrap("decode_protocols_response", util.KindIO, "failed to read response data", err)
+		return nil, op.Wrap(util.KindIO, "failed to read response data", err)
 	}
 	resp := &protocol.ProtocolsResponse{
 		SqType: constants.SQ_PROTOCOLS,
@@ -63,8 +72,8 @@ func (p *protocols) DecodeMsg(conn util.Transport) (*protocol.ProtocolsResponse,
 	return resp, nil
 }
 
-func (p *protocols) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return p.sqType.String(), []protocol.PacketAttribute{
+func (p *protocols) PacketAttributes() (string, []transport.PacketAttribute) {
+	return p.sqType.String(), []transport.PacketAttribute{
 		{
 			Key:   "SendProtocol",
 			Value: p.sendProto,

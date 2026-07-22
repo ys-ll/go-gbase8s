@@ -10,6 +10,8 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -31,11 +33,12 @@ func NewBBindMsg(args []any, idesc *protocol.IdescResponse) *bbindMessage {
 
 func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 	var blobdata []string
+	op := util.Op("encode_bbind")
 	for i, field := range b.idesc.Fields {
 		var sqtype int
-		sqtype = constants.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
+		sqtype = typeconv.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
 		if sqtype == int(field.SqlType) {
-			sqtype = constants.MASKNONULL(int(field.SqlType))
+			sqtype = typeconv.MASKNONULL(int(field.SqlType))
 		}
 		if (sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT) && b.args[i] != nil {
 			b.bbindCnt++
@@ -49,42 +52,41 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 	}
 
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(b.sqType)); err != nil {
-		return nil, util.Wrap("encode_bbind", util.KindIO, "failed to write message type", err)
+	if err := transport.WriteUShort(&buf, uint16(b.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(b.bbindCnt)); err != nil {
-		return nil, util.Wrap("encode_bbind", util.KindIO, "failed to write parameter len", err)
+	if err := transport.WriteUShort(&buf, uint16(b.bbindCnt)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write parameter len", err)
 	}
 
 	if b.bbindCnt > 0 {
 		for _, bdata := range blobdata {
 			res, err := NewBlobMsg(bdata).EncodeMsg()
 			if err != nil {
-				return nil, util.Wrap("encode_bind", util.KindInternal,
-					"failed to encode parameter values", err)
+				return nil, op.Wrap(util.KindInternal, "failed to encode parameter values", err)
 			}
-			util.WriteBytes(&buf, res)
+			transport.WriteBytes(&buf, res)
 		}
 	}
 	return buf.Bytes(), nil
 }
 
-func (b *bbindMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
+func (b *bbindMessage) PacketAttributes() (string, []transport.PacketAttribute) {
 	if b.bbindCnt != 0 {
-		var fieldAttrs []protocol.PacketAttribute
+		var fieldAttrs []transport.PacketAttribute
 		for i, v := range b.blobIdx {
 			val := util.ToString(b.args[v])
-			fieldAttrs = append(fieldAttrs, protocol.PacketAttribute{
+			fieldAttrs = append(fieldAttrs, transport.PacketAttribute{
 				Key:   fmt.Sprintf("%d) Field DataStat", i),
 				Value: fmt.Sprintf("<%d bytes of BLOB DATA> %d batch", len(util.ToString(val)), len(util.ToString(val))/BLOB_BUF_SIZE+1),
 			})
 		}
-		return b.sqType.String(), []protocol.PacketAttribute{
+		return b.sqType.String(), []transport.PacketAttribute{
 			{Key: "BlobFieldCnt", Value: b.bbindCnt},
 			{Key: "# SQ_BLOB", Value: fieldAttrs},
 		}
 	}
-	return b.sqType.String(), []protocol.PacketAttribute{
+	return b.sqType.String(), []transport.PacketAttribute{
 		{Key: "IsSend", Value: "NO"},
 	}
 }

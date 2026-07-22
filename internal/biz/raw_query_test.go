@@ -38,7 +38,7 @@ func TestNewRawQuery(t *testing.T) {
 		t.Fatal("nil raw query")
 	}
 
-	if r.Executor == nil {
+	if r.executor == nil {
 		t.Fatal("nil executor")
 	}
 }
@@ -156,7 +156,7 @@ func TestRawQueryHandle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			r := &RawQuery{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			res, err := r.Handle("select 1")

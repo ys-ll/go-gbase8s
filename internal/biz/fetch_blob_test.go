@@ -38,7 +38,7 @@ func TestNewFetchBlob(t *testing.T) {
 		t.Fatal("nil fetch blob")
 	}
 
-	if f.Executor == nil {
+	if f.executor == nil {
 		t.Fatal("nil executor")
 	}
 }
@@ -143,7 +143,7 @@ func TestFetchBlobHandle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 
 			f := &FetchBlob{
-				Executor: tt.exec,
+				executor: tt.exec,
 			}
 
 			res, err := f.Handle(1, []byte("blob-header"))

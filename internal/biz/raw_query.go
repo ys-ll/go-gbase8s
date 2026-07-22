@@ -8,23 +8,25 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
 type RawQuery struct {
-	Executor PipeExecutor
+	executor PipeExecutor
+	op       util.ErrCtx
 }
 
-func NewRawQuery(conn util.Transport) *RawQuery {
+func NewRawQuery(conn transport.Transport) *RawQuery {
 	return &RawQuery{
-		Executor: NewPipeline(conn),
+		executor: NewPipeline(conn),
+		op:       util.Op("raw_query_handle"),
 	}
 }
 
 // 仅支持单条数据的查询， 多条走prepare逻辑
-// describe + tuple + done + cost + eof
 func (r *RawQuery) Handle(sql string) ([][]byte, error) {
-	resp, err := r.Executor.Execute(
+	resp, err := r.executor.Execute(
 		cs.NewCommandMsg(sql),
 		cs.NewNdescribeMsg(),
 		// cs.NewRetTypeMsg(Fields),
@@ -33,7 +35,7 @@ func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 		bidir.NewEof(),
 	)
 	if err != nil {
-		return nil, util.Wrap("raw_query_handle", util.KindProtocol, "failed to execute query", err)
+		return nil, r.op.Wrap(util.KindProtocol, "failed to execute query", err)
 	}
 
 	var descResp *protocol.DescResponse
@@ -55,6 +57,6 @@ func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 		}
 		return res, nil
 	} else {
-		return nil, util.New("raw_query_handle", util.KindTypeMismatch, "unexpected response type, expected *protocol.DescResponse or *protocol.TupleList")
+		return nil, r.op.New(util.KindTypeMismatch, "unexpected response type, expected *DescResponse or *TupleList")
 	}
 }

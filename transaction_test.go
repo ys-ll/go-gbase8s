@@ -75,8 +75,8 @@ func TestTxCommit(t *testing.T) {
 		}
 
 		_ = tx.Commit()
-		if tx.conn == nil {
-			t.Fatalf("tx.conn should not be nil")
+		if tx.conn != nil {
+			t.Fatalf("tx.conn should be nil")
 		}
 	})
 }
@@ -152,8 +152,8 @@ func TestTxRollback(t *testing.T) {
 
 		_ = tx.Rollback()
 
-		if tx.conn == nil {
-			t.Fatalf("tx.conn should not be nil")
+		if tx.conn != nil {
+			t.Fatalf("tx.conn should be nil")
 		}
 	})
 }

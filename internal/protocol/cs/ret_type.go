@@ -10,6 +10,8 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -33,61 +35,62 @@ func NewRetTypeMsg(data []protocol.DescFieldInfo) *retTypeMessage {
 
 func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(r.sqType)); err != nil {
-		return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_ret_type")
+	if err := transport.WriteUShort(&buf, uint16(r.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(r.direction)); err != nil {
-		return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write direction", err)
+	if err := transport.WriteUShort(&buf, uint16(r.direction)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write direction", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(len(r.data))); err != nil {
-		return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write data length", err)
+	if err := transport.WriteUShort(&buf, uint16(len(r.data))); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write data length", err)
 	}
 
 	for i, v := range r.data {
-		sqtype := uint16(constants.UdtConv(int(v.Type), v.ExtInfo.ExtID))
+		sqtype := uint16(typeconv.UdtConv(int(v.Type), v.ExtInfo.ExtID))
 		if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
 			sqtype = constants.SQLSENDRECV
 			r.data[i].Type = sqtype
 		}
-		if err := util.WriteUShort(&buf, sqtype); err != nil {
-			return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write field type", err)
+		if err := transport.WriteUShort(&buf, sqtype); err != nil {
+			return nil, op.Wrap(util.KindIO, "failed to write field type", err)
 		}
 
-		if !constants.IsSimpleType(int(v.Type)) {
-			if err := util.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName); err != nil {
-				return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write owner name", err)
+		if !typeconv.IsSimpleType(int(v.Type)) {
+			if err := transport.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName); err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to write owner name", err)
 			}
-			if err := util.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName); err != nil {
-				return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write ext type name", err)
+			if err := transport.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName); err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to write ext type name", err)
 			}
 		}
 
-		if err := util.WriteUInt(&buf, v.Len); err != nil {
-			return nil, util.Wrap("encode_ret_type", util.KindIO, "failed to write field length", err)
+		if err := transport.WriteUInt(&buf, v.Len); err != nil {
+			return nil, op.Wrap(util.KindIO, "failed to write field length", err)
 		}
 	}
 
 	return buf.Bytes(), nil
 }
 
-func (r *retTypeMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	var fieldAttrs []protocol.PacketAttribute
+func (r *retTypeMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	var fieldAttrs []transport.PacketAttribute
 	for i, field := range r.data {
-		tmpData := []protocol.PacketAttribute{
-			{Key: "Type", Value: constants.TypeNameNullStr(field.Type)},
+		tmpData := []transport.PacketAttribute{
+			{Key: "Type", Value: typeconv.TypeNameNullStr(field.Type)},
 			{Key: "Len", Value: field.Len},
 		}
 		if field.ExtInfo.ExtID != 0 {
-			tmpData = append(tmpData, []protocol.PacketAttribute{
+			tmpData = append(tmpData, []transport.PacketAttribute{
 				{Key: "ExtTypeName", Value: field.ExtInfo.ExtTypeName},
 			}...)
 		}
-		fieldAttrs = append(fieldAttrs, protocol.PacketAttribute{
+		fieldAttrs = append(fieldAttrs, transport.PacketAttribute{
 			Key:   fmt.Sprintf("%d) Field '%s'", i, field.Name),
 			Value: tmpData,
 		})
 	}
-	return r.sqType.String(), []protocol.PacketAttribute{
+	return r.sqType.String(), []transport.PacketAttribute{
 		{Key: "Direction", Value: r.direction},
 		{Key: "Fields", Value: fieldAttrs},
 	}

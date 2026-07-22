@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -34,20 +34,21 @@ func NewNfetchMsg(tsize uint32) *nfetchMessage {
 
 func (n *nfetchMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(n.sqType)); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_nfetch")
+	if err := transport.WriteUShort(&buf, uint16(n.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUInt(&buf, n.BufferSize); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write buffer size", err)
+	if err := transport.WriteUInt(&buf, n.BufferSize); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write buffer size", err)
 	}
-	if err := util.WriteUShort(&buf, 0); err != nil {
-		return nil, util.Wrap("encode_nfetch", util.KindIO, "failed to write padding", err)
+	if err := transport.WriteUShort(&buf, 0); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write padding", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (n *nfetchMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return n.sqType.String(), []protocol.PacketAttribute{
+func (n *nfetchMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return n.sqType.String(), []transport.PacketAttribute{
 		{
 			Key:   "TupleBufferSize",
 			Value: n.BufferSize,

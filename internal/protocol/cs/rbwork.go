@@ -8,7 +8,7 @@ import (
 	"bytes"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -26,17 +26,18 @@ func NewRbworkMsg() *rbworkMessage {
 
 func (r *rbworkMessage) EncodeMsg() ([]byte, error) {
 	var buf bytes.Buffer
-	if err := util.WriteUShort(&buf, uint16(r.sqType)); err != nil {
-		return nil, util.Wrap("encode_rbwork", util.KindIO, "failed to write message type", err)
+	op := util.Op("encode_rbwork")
+	if err := transport.WriteUShort(&buf, uint16(r.sqType)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write message type", err)
 	}
-	if err := util.WriteUShort(&buf, uint16(r.savePoint)); err != nil {
-		return nil, util.Wrap("encode_rbwork", util.KindIO, "failed to write save point", err)
+	if err := transport.WriteUShort(&buf, uint16(r.savePoint)); err != nil {
+		return nil, op.Wrap(util.KindIO, "failed to write save point", err)
 	}
 	return buf.Bytes(), nil
 }
 
-func (r *rbworkMessage) PacketAttributes() (string, []protocol.PacketAttribute) {
-	return r.sqType.String(), []protocol.PacketAttribute{
+func (r *rbworkMessage) PacketAttributes() (string, []transport.PacketAttribute) {
+	return r.sqType.String(), []transport.PacketAttribute{
 		{Key: "SavePoint", Value: r.savePoint},
 	}
 }

@@ -2,7 +2,7 @@
 // All Rights Reserved.
 // See LICENSE for full terms.
 
-package parser
+package typeconv
 
 import (
 	"encoding/binary"
@@ -16,7 +16,7 @@ const (
 )
 
 // 定义结构体
-type tBlob struct {
+type TBlob struct {
 	TbFlags     int16 // stint - 2 bytes
 	TbFd        int16 // stint - 2 bytes
 	TbSockid    int16 // stint - 2 bytes
@@ -40,7 +40,7 @@ type tBlob struct {
 }
 
 // Serialize 顺序序列化
-func (t *tBlob) Serialize() []byte {
+func (t *TBlob) Serialize() []byte {
 	buf := make([]byte, BLOB_SIZE)
 
 	// stint(tblobp->tb_fd, buf);  // offset 0
@@ -105,12 +105,12 @@ func (t *tBlob) Serialize() []byte {
 }
 
 // ReadBlob 从字节数组中读取BLOB结构
-func readBlob(data []byte) (*tBlob, error) {
+func ReadBlob(data []byte) (*TBlob, error) {
 	if len(data) < BLOB_SIZE {
-		return nil, util.Newf("read_blob", util.KindProtocol, "data too short: need %d bytes, got %d", BLOB_SIZE, len(data))
+		return nil, util.NewErrorf("read_blob", util.KindProtocol, "data too short: need %d bytes, got %d", BLOB_SIZE, len(data))
 	}
 
-	blob := &tBlob{}
+	blob := &TBlob{}
 	offset := 0
 
 	// 读取 int16 字段
@@ -175,6 +175,6 @@ func readBlob(data []byte) (*tBlob, error) {
 }
 
 // IsNull 检查BLOB是否为NULL
-func (t *tBlob) IsNull() bool {
+func (t *TBlob) IsNull() bool {
 	return (t.TbFlags & constants.BLOB_NULL) != 0
 }

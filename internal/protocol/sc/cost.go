@@ -9,6 +9,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,10 +20,10 @@ func NewCostResp() *costResponse {
 	return &costResponse{}
 }
 
-func (c *costResponse) DecodeMsg(conn util.Transport) (*protocol.CostResponse, error) {
+func (c *costResponse) DecodeMsg(conn transport.Transport) (*protocol.CostResponse, error) {
 	buf, err := conn.ReadN(8)
 	if err != nil {
-		return nil, util.Wrap("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
+		return nil, util.WrapError("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
 
 	resp := &protocol.CostResponse{

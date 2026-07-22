@@ -61,7 +61,8 @@ func TestIntegrationOrderByLimitOffset(t *testing.T) {
 	}
 
 	// 测试 ORDER BY + LIMIT + OFFSET
-	rows = mustQuery(ctx, t, "SELECT id, name FROM "+tableName+" ORDER BY id LIMIT ? OFFSET ?", 2, 2) // offset 和 limit server 绑定是反的 原生的 limit offset 是可以的
+	// offset 和 limit server 绑定是反的 原生的 limit offset 是可以的
+	rows = mustQuery(ctx, t, "SELECT id, name FROM "+tableName+" ORDER BY id LIMIT ? OFFSET ?", 2, 2)
 	defer rows.Close()
 
 	expectedData = []struct {

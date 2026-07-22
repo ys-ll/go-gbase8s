@@ -7,22 +7,16 @@ package gbase8s
 import (
 	"context"
 	"database/sql/driver"
-	"fmt"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/biz"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
-type stmt struct {
-	conn     *connection
-	stmtType uint16
-	stmtID   uint16
-	desc     *protocol.DescResponse
-	idesc    *protocol.IdescResponse
-	paramNum int
-}
-
 var (
+	_ driver.Stmt             = (*stmt)(nil)
+	_ driver.StmtExecContext  = (*stmt)(nil)
+	_ driver.StmtQueryContext = (*stmt)(nil)
+
 	stmtRelease = func(conn *connection, stmtID uint16) error {
 		return biz.NewRelease(conn).Handle(stmtID)
 	}
@@ -50,16 +44,26 @@ var (
 	}
 )
 
+type stmt struct {
+	conn     *connection
+	stmtType uint16
+	stmtID   uint16
+	desc     *protocol.DescResponse
+	idesc    *protocol.IdescResponse
+	paramNum int
+}
+
 func (stmt *stmt) Close() error {
-	if stmt.conn == nil || stmt.conn.closed.Load() {
-		return driver.ErrBadConn
+	conn := stmt.conn
+	if conn == nil || conn.closed.Load() {
+		return nil
 	}
-	if err := stmtRelease(stmt.conn, stmt.stmtID); err != nil {
-		return stmt.conn.markBadConn(err)
-	}
+
+	err := stmtRelease(conn, stmt.stmtID)
 	stmt.conn = nil
 	stmt.desc = nil
-	return nil
+	stmt.idesc = nil
+	return conn.markBadConn(err)
 }
 
 func (stmt *stmt) NumInput() int {
@@ -71,15 +75,16 @@ func (stmt *stmt) CheckNamedValue(nv *driver.NamedValue) (err error) {
 }
 
 func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
-	parseParams, err := stmt.prepareBindArgs(args) // prepare validate & params
+	parseParams, err := stmt.prepareBindArgs(args)
 	if err != nil {
-		return nil, fmt.Errorf("failed to prepare bind arguments: %w", err)
+		return nil, err
 	}
 
 	affectedRow, insertId, err := stmtExecute(stmt.conn, stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}
+
 	result := result{
 		affectedRow: affectedRow,
 		insertId:    insertId,
@@ -88,27 +93,67 @@ func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {
 }
 
 func (stmt *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	if stmt.conn == nil || stmt.conn.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+
 	dargs, err := namedValueToValue(args)
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert named values: %w", err)
+		return nil, err
 	}
+
+	if err := stmt.conn.watchContext(ctx); err != nil {
+		return nil, err
+	}
+	defer stmt.conn.stopWatching()
+
 	return stmt.Exec(dargs)
 }
 
 func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
+	return stmt.query(args)
+}
+
+func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if stmt.conn == nil || stmt.conn.closed.Load() {
+		return nil, driver.ErrBadConn
+	}
+
+	dargs, err := namedValueToValue(args)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := stmt.conn.watchContext(ctx); err != nil {
+		return nil, err
+	}
+
+	rows, err := stmt.query(dargs)
+	if err != nil {
+		stmt.conn.stopWatching()
+		return nil, err
+	}
+
+	rows.stopWatching = stmt.conn.stopWatching
+	return rows, err
+}
+
+func (stmt *stmt) query(args []driver.Value) (*rows, error) {
 	parseParams, err := stmt.prepareBindArgs(args)
 	if err != nil {
-		return nil, fmt.Errorf("failed to prepare bind arguments for query: %w", err)
+		return nil, err
 	}
 
 	desc, err := stmtQuery(stmt.conn, stmt.stmtID, stmt.idesc, parseParams)
 	if err != nil {
 		return nil, stmt.conn.markBadConn(err)
 	}
+
 	descToUse := stmt.desc
 	if desc != nil {
 		descToUse = desc
 	}
+
 	rows := &rows{
 		conn: stmt.conn,
 		desc: descToUse,
@@ -117,23 +162,12 @@ func (stmt *stmt) Query(args []driver.Value) (driver.Rows, error) {
 	return rows, nil
 }
 
-func (stmt *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	dargs, err := namedValueToValue(args)
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert named values: %w", err)
-	}
-
-	return stmt.Query(dargs)
-}
-
-// prepareBindArgs 验证连接与参数个数，并返回转换后的参数切片和 idesc 响应（如果有）
 func (stmt *stmt) prepareBindArgs(args []driver.Value) (parseParams []any, err error) {
 	if stmt.conn == nil || stmt.conn.closed.Load() {
-		err = driver.ErrBadConn
-		return
+		return nil, driver.ErrBadConn
 	}
 	if stmt.paramNum != len(args) {
-		return nil, fmt.Errorf("parameter count mismatch: expected %d, got %d", stmt.paramNum, len(args))
+		return nil, ErrParameterMismatch
 	}
 	if len(args) == 0 {
 		return nil, nil
@@ -150,7 +184,7 @@ func namedValueToValue(named []driver.NamedValue) ([]driver.Value, error) {
 	dargs := make([]driver.Value, len(named))
 	for n, param := range named {
 		if len(param.Name) > 0 {
-			return nil, fmt.Errorf("named parameters are not supported, but got parameter named %q at position %d", param.Name, n+1)
+			return nil, ErrNamedNotSupported
 		}
 		dargs[n] = param.Value
 	}

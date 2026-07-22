@@ -9,6 +9,7 @@ import (
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
+	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -19,11 +20,11 @@ func NewInsertDoneResp() *insertDoneResponse {
 	return &insertDoneResponse{}
 }
 
-func (d *insertDoneResponse) DecodeMsg(conn util.Transport) (*protocol.InsertDoneResponse, error) {
+func (d *insertDoneResponse) DecodeMsg(conn transport.Transport) (*protocol.InsertDoneResponse, error) {
 	// 一次性读取所有字段：[sqType(2)] + sid(2) + serialID(8) + refSerialID(8)
 	buf, err := conn.ReadN(18)
 	if err != nil {
-		return nil, util.Wrap("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
+		return nil, util.WrapError("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
 
 	sign := binary.BigEndian.Uint16(buf[0:2])

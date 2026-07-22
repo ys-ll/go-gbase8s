@@ -28,7 +28,7 @@ func TestNewExits(t *testing.T) {
 		t.Fatal("expected exits not nil")
 	}
 
-	if e.Executor == nil {
+	if e.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 }
@@ -46,7 +46,7 @@ func TestExitsHandle(t *testing.T) {
 		}
 
 		e := &Exits{
-			Executor: mock,
+			executor: mock,
 		}
 
 		if err := e.Handle(); err != nil {
@@ -64,7 +64,7 @@ func TestExitsHandle(t *testing.T) {
 		}
 
 		e := &Exits{
-			Executor: mock,
+			executor: mock,
 		}
 
 		err := e.Handle()

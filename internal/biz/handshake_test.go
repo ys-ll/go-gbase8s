@@ -34,13 +34,13 @@ func TestNewHandshake(t *testing.T) {
 		t.Fatal("expected handshake not nil")
 	}
 
-	if h.Executor == nil {
+	if h.executor == nil {
 		t.Fatal("expected executor not nil")
 	}
 
-	_, ok := h.Executor.(*Pipeline)
+	_, ok := h.executor.(*Pipeline)
 	if !ok {
-		t.Fatalf("expected *Pipeline, got %T", h.Executor)
+		t.Fatalf("expected *Pipeline, got %T", h.executor)
 	}
 }
 
@@ -62,7 +62,7 @@ func TestHandshakeHandle(t *testing.T) {
 			},
 		}
 
-		h := &Handshake{Executor: mock}
+		h := &Handshake{executor: mock}
 
 		if err := h.Handle(); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -82,7 +82,7 @@ func TestHandshakeHandle(t *testing.T) {
 			},
 		}
 
-		h := &Handshake{Executor: mock}
+		h := &Handshake{executor: mock}
 
 		err := h.Handle()
 		if err == nil {
@@ -105,7 +105,7 @@ func TestHandshakeHandle(t *testing.T) {
 			},
 		}
 
-		h := &Handshake{Executor: mock}
+		h := &Handshake{executor: mock}
 
 		err := h.Handle()
 		if err == nil {
