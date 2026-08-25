@@ -21,7 +21,7 @@ var (
 )
 
 type protocols struct {
-	sqType    constants.ProtocolType
+	sqType    constants.SQLCommandType
 	sendProto []byte
 }
 

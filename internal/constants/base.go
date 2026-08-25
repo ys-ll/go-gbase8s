@@ -5,5 +5,11 @@
 package constants
 
 const (
+	LayoutDate            = "2006-01-02"                    // DATE / DATETIME YEAR TO DAY
+	LayoutYearToHour      = "2006-01-02 15"                 // DATETIME YEAR TO HOUR
+	LayoutYearToMinute    = "2006-01-02 15:04"              // DATETIME YEAR TO MINUTE
+	LayoutYearToSecond    = "2006-01-02 15:04:05"           // DATETIME YEAR TO SECOND
+	LayoutYearToFraction9 = "2006-01-02 15:04:05.999999999" // 最高9位小数（纳秒）
+
 	LayoutDt5 = "20060102150405.99999"
 )

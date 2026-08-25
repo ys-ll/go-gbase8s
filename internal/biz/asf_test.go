@@ -6,6 +6,7 @@ package biz
 
 import (
 	"testing"
+	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/asf"
 )
@@ -27,6 +28,8 @@ func (m *mockTransport) ReadFull(buf []byte) error     { return nil }
 func (m *mockTransport) Close() error                  { return nil }
 func (m *mockTransport) PeekN(n int) ([]byte, error)   { return make([]byte, n), nil }
 func (m *mockTransport) Unread(b []byte) error         { return nil }
+func (m *mockTransport) Location() *time.Location      { return time.UTC }
+func (m *mockTransport) IsClosed() bool                { return false }
 
 //
 // =======================

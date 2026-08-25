@@ -6,85 +6,85 @@ package cs
 
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
+	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
 type ndescribeMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewNdescribeMsg() *ndescribeMessage {
-	return &ndescribeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_NDESCRIBE}}
+	return &ndescribeMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_NDESCRIBE}}
 }
 
 type wantdoneMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewWantdoneMsg() *wantdoneMessage {
-	return &wantdoneMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_WANTDONE}}
+	return &wantdoneMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_WANTDONE}}
 }
 
 type executeMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewExecuteMsg() *executeMessage {
-	return &executeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXECUTE}}
+	return &executeMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_EXECUTE}}
 }
 
 type releaseMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewReleaseMsg() *releaseMessage {
-	return &releaseMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_RELEASE}}
+	return &releaseMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_RELEASE}}
 }
 
 type closeMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewCloseMsg() *closeMessage {
-	return &closeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CLOSE}}
+	return &closeMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_CLOSE}}
 }
 
 type cidescribeMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewCidescribeMsg() *cidescribeMessage {
-	return &cidescribeMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CIDESCRIBE}}
+	return &cidescribeMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_CIDESCRIBE}}
 }
 
 type openMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewOpenMsg() *openMessage {
-	return &openMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_OPEN}}
+	return &openMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_OPEN}}
 }
 
 type beginMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewBeginMsg() *beginMessage {
-	return &beginMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_BEGIN}}
+	return &beginMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_BEGIN}}
 }
 
 type cmmtworkMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewCmmtworkMsg() *cmmtworkMessage {
-	return &cmmtworkMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_CMMTWORK}}
+	return &cmmtworkMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_CMMTWORK}}
 }
 
 type exselectMessage struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewExselectMsg() *exselectMessage {
-	return &exselectMessage{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXSELECT}}
+	return &exselectMessage{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_EXSELECT}}
 }

@@ -13,7 +13,7 @@ import (
 )
 
 type prepareMessage struct {
-	sqType  constants.ProtocolType
+	sqType  constants.SQLCommandType
 	bindNum uint16
 	sql     string
 }
@@ -44,6 +44,6 @@ func (p *prepareMessage) EncodeMsg() ([]byte, error) {
 func (p *prepareMessage) PacketAttributes() (string, []transport.PacketAttribute) {
 	return p.sqType.String(), []transport.PacketAttribute{
 		{Key: "BindNum", Value: p.bindNum},
-		{Key: "SQL", Value: util.CompressWhitespace(p.sql)},
+		{Key: "SQL", Value: util.LogCompactWhitespace(p.sql)},
 	}
 }

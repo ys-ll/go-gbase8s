@@ -13,12 +13,12 @@ import (
 )
 
 const (
-	NOTEXCLUSIVE = iota // 非排他 / 共享
-	EXCLUSIVE           // 独占
+	notExclusive = iota // 非排他 / 共享
+	exclusive           // 独占
 )
 
 type dbOpenMessage struct {
-	sqType    constants.ProtocolType
+	sqType    constants.SQLCommandType
 	dbname    string
 	exclusive int
 }
@@ -27,7 +27,7 @@ func NewDBOpenMsg(dbname string) *dbOpenMessage {
 	return &dbOpenMessage{
 		sqType:    constants.SQ_DBOPEN,
 		dbname:    dbname,
-		exclusive: NOTEXCLUSIVE, // 是否独占模式打开
+		exclusive: notExclusive, // 是否独占模式打开
 	}
 }
 

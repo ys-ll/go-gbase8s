@@ -6,136 +6,330 @@ package util
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
-func TestDriverErrorError(t *testing.T) {
+func TestDriverError_Error(t *testing.T) {
+
 	tests := []struct {
 		name string
-		err  *DriverError
+		err  DriverError
 		want string
 	}{
 		{
-			name: "无Cause",
-			err:  &DriverError{Op: "query", Kind: KindInternal, Msg: "syntax error"},
-			want: "query: syntax error",
+			name: "only message",
+			err: DriverError{
+				Msg: "failed",
+			},
+			want: "failed",
 		},
+
 		{
-			name: "有Cause",
-			err:  &DriverError{Op: "connect", Kind: KindIO, Msg: "read failed", Cause: errors.New("EOF")},
-			want: "connect: read failed: EOF",
+			name: "with op",
+			err: DriverError{
+				Op:  "connect",
+				Msg: "failed",
+			},
+			want: "connect: failed",
 		},
+
 		{
-			name: "Msg为空",
-			err:  &DriverError{Op: "ping", Kind: KindData, Msg: ""},
-			want: "ping: ",
+			name: "with code",
+			err: DriverError{
+				Op:   "query",
+				Code: 1803,
+				Msg:  "connection lost",
+			},
+			want: "query: [1803] connection lost",
+		},
+
+		{
+			name: "with cause",
+			err: DriverError{
+				Op:    "read",
+				Msg:   "read packet",
+				Cause: errors.New("EOF"),
+			},
+			want: "read: read packet: EOF",
 		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tc.err.Error()
-			if got != tc.want {
-				t.Errorf("case:error got %q, want %q", got, tc.want)
+
+	for _, tt := range tests {
+
+		t.Run(tt.name, func(t *testing.T) {
+
+			got :=
+				tt.err.Error()
+
+			if got != tt.want {
+
+				t.Fatalf(
+					"got=%q want=%q",
+					got,
+					tt.want,
+				)
 			}
 		})
 	}
 }
 
-func TestNew(t *testing.T) {
-	tests := []struct {
-		name string
-		op   string
-		kind Kind
-		msg  string
-	}{
-		{"正常创建", "exec", KindInternal, "something wrong"},
-		{"空参数", "", KindProtocol, ""},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := NewError(tc.op, tc.kind, tc.msg)
-			if err.Op != tc.op || err.Kind != tc.kind || err.Msg != tc.msg || err.Cause != nil {
-				t.Errorf("fields mismatch")
-			}
-		})
+func TestDriverError_Unwrap(t *testing.T) {
+
+	cause :=
+		errors.New("root error")
+
+	err :=
+		&DriverError{
+			Msg:   "wrapper",
+			Cause: cause,
+		}
+
+	got :=
+		err.Unwrap()
+
+	if got != cause {
+
+		t.Fatalf(
+			"unexpected unwrap result",
+		)
 	}
 }
 
-func TestNewf(t *testing.T) {
-	tests := []struct {
-		name   string
-		op     string
-		kind   Kind
-		format string
-		args   []interface{}
-		want   string
-	}{
-		{"格式化字符串", "read", KindIO, "offset %d exceed %d", []interface{}{10, 5}, "offset 10 exceed 5"},
-		{"无参数", "test", KindData, "no args", nil, "no args"},
+func TestNewError(t *testing.T) {
+
+	err :=
+		NewError(
+			"connect",
+			KindNetwork,
+			"failed",
+		)
+
+	if err.Op != "connect" {
+
+		t.Fatalf(
+			"unexpected op: %s",
+			err.Op,
+		)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := NewErrorf(tc.op, tc.kind, tc.format, tc.args...)
-			if err.Msg != tc.want {
-				t.Errorf("case:newf got %q, want %q", err.Msg, tc.want)
-			}
-		})
+
+	if err.Kind != KindNetwork {
+
+		t.Fatalf(
+			"unexpected kind: %s",
+			err.Kind,
+		)
+	}
+
+	if err.Msg != "failed" {
+
+		t.Fatalf(
+			"unexpected msg: %s",
+			err.Msg,
+		)
 	}
 }
 
-func TestWrap(t *testing.T) {
-	cause := errors.New("EOF")
-	err := WrapError("read", KindIO, "failed", cause)
-	if err.Op != "read" || err.Kind != KindIO || err.Msg != "failed" || err.Cause != cause {
-		t.Error("fields mismatch")
+func TestNewErrorf(t *testing.T) {
+
+	err :=
+		NewErrorf(
+			"query",
+			KindProtocol,
+			"invalid field %d",
+			10,
+		)
+
+	if err.Msg != "invalid field 10" {
+
+		t.Fatalf(
+			"unexpected msg: %s",
+			err.Msg,
+		)
 	}
+
+	if err.Op != "query" {
+
+		t.Fatalf(
+			"unexpected op: %s",
+			err.Op,
+		)
+	}
+}
+
+func TestNewErrorWithCodef(t *testing.T) {
+
+	err :=
+		NewErrorWithCodef(
+			"read",
+			KindIO,
+			ErrCodeConnLost,
+			"server closed",
+		)
+
+	if err.Code != ErrCodeConnLost {
+
+		t.Fatalf(
+			"unexpected code: %d",
+			err.Code,
+		)
+	}
+
+	if err.Msg != "server closed" {
+
+		t.Fatalf(
+			"unexpected msg: %s",
+			err.Msg,
+		)
+	}
+}
+
+func TestWrapError(t *testing.T) {
+
+	cause :=
+		errors.New("network failed")
+
+	err :=
+		WrapError(
+			"connect",
+			KindNetwork,
+			"connect error",
+			cause,
+		)
+
+	if err.Cause != cause {
+
+		t.Fatal(
+			"cause mismatch",
+		)
+	}
+
 	if !errors.Is(err, cause) {
-		t.Error("errors.Is should be true")
+
+		t.Fatal(
+			"errors.Is should find cause",
+		)
 	}
 }
 
-func TestDriverErrorUnwrap(t *testing.T) {
-	cause := errors.New("root cause")
-	de := &DriverError{Op: "op", Cause: cause}
-	if de.Unwrap() != cause {
-		t.Error("Unwrap mismatch")
+func TestIsBadConnCode(t *testing.T) {
+
+	if !IsBadConnCode(
+		ErrCodeConnLost,
+	) {
+
+		t.Fatal(
+			"expected bad connection code",
+		)
 	}
 
-	deNoCause := &DriverError{Op: "op"}
-	if deNoCause.Unwrap() != nil {
-		t.Error("Unwrap should be nil")
+	if IsBadConnCode(
+		9999,
+	) {
+
+		t.Fatal(
+			"unexpected bad connection code",
+		)
 	}
 }
 
 func TestPublicError(t *testing.T) {
-	tests := []struct {
-		name    string
-		err     error
-		want    string
-		wantNil bool
-	}{
-		// nil
-		{"nil输入", nil, "", true},
 
-		// 普通 error
-		{"普通error", errors.New("plain"), "plain", false},
-		{"Wrap包裹普通error", WrapError("op", KindInternal, "msg", errors.New("inner")), "inner", false},
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "nil",
+			err:  nil,
+			want: "",
+		},
+
+		{
+			name: "driver error",
+			err: &DriverError{
+				Op:  "query",
+				Msg: "failed",
+			},
+			want: "op: query; msg: failed",
+		},
+
+		{
+			name: "normal error",
+			err: errors.New(
+				"normal",
+			),
+			want: "normal",
+		},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := PublicError(tc.err)
-			if tc.wantNil {
+
+	for _, tt := range tests {
+
+		t.Run(tt.name, func(t *testing.T) {
+
+			got :=
+				PublicError(tt.err)
+
+			if tt.want == "" {
+
 				if got != nil {
-					t.Errorf("expected nil, got %v", got)
+
+					t.Fatalf(
+						"expected nil, got=%v",
+						got,
+					)
 				}
+
 				return
 			}
+
 			if got == nil {
-				t.Fatal("expected non-nil")
+
+				t.Fatal(
+					"expected error",
+				)
 			}
-			if got.Error() != tc.want {
-				t.Errorf("case:publicerror got %q, want %q", got.Error(), tc.want)
+
+			if got.Error() != tt.want {
+
+				t.Fatalf(
+					"got=%q want=%q",
+					got.Error(),
+					tt.want,
+				)
 			}
 		})
+	}
+}
+
+func TestPublicError_WrappedDriverError(t *testing.T) {
+
+	root :=
+		NewError(
+			"auth",
+			KindAuth,
+			"password invalid",
+		)
+
+	err :=
+		fmt.Errorf(
+			"outer: %w",
+			root,
+		)
+
+	got :=
+		PublicError(err)
+
+	want :=
+		"op: auth; msg: password invalid"
+
+	if got.Error() != want {
+
+		t.Fatalf(
+			"got=%q want=%q",
+			got.Error(),
+			want,
+		)
 	}
 }

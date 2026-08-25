@@ -9,30 +9,7 @@ import (
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
-
-func TestNewExecute(t *testing.T) {
-	conn := transport.Transport(nil)
-
-	writer := func(string) ([]byte, error) {
-		return nil, nil
-	}
-
-	e := NewExecute(conn, writer)
-
-	if e == nil {
-		t.Fatal("expected Execute not nil")
-	}
-
-	if e.executor == nil {
-		t.Fatal("expected Executor not nil")
-	}
-
-	if e.LargeWriter == nil {
-		t.Fatal("expected LargeWriter not nil")
-	}
-}
 
 // =======================
 // mock executor

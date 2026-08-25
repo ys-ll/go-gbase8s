@@ -35,7 +35,7 @@ func (d *fproutineResponse) DecodeMsg(conn transport.Transport) (*protocol.Fprou
 		if err != nil {
 			return nil, op.Wrap(util.KindIO, "failed to read field data", err)
 		}
-		otype := int(binary.BigEndian.Uint16(fieldsBuf))
+		otype := binary.BigEndian.Uint16(fieldsBuf)
 		pv := protocol.PrintValue{
 			SqType: otype,
 		}

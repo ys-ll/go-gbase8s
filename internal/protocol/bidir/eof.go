@@ -7,16 +7,15 @@ package bidir
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
 	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 type eof struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewEof() *eof {
-	return &eof{BaseMessage: base.BaseMessage{SQType: constants.SQ_EOT}}
+	return &eof{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_EOT}}
 }
 
 func (e *eof) DecodeMsg(conn transport.Transport) (*protocol.NilLogField, error) {

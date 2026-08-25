@@ -9,7 +9,7 @@ import (
 	"net"
 	"time"
 
-	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
 
 // + debug conn not log
@@ -21,7 +21,7 @@ func (wtc *wireTraceConn) Write(b []byte) (n int, err error) {
 	n, err = wtc.Conn.Write(b)
 	if n > 0 {
 		now := time.Now().Format(time.StampMilli)
-		fmt.Printf("[TRACE][SEND][%s][%s] → %x\n", now, typeconv.GetSqName(b), b)
+		fmt.Printf("[TRACE][SEND][%s][%s] → \n", now, sqlCommandNameFromBytes(b))
 		printHexDump(b)
 	}
 	return
@@ -32,7 +32,7 @@ func (wtc *wireTraceConn) Read(b []byte) (n int, err error) {
 	if n > 0 {
 		now := time.Now().Format(time.StampMilli)
 		received := b[:n]
-		fmt.Printf("[TRACE][RECV][%s][%s] ← %x\n", now, typeconv.GetSqName(b), received)
+		fmt.Printf("[TRACE][RECV][%s][%s] ← \n", now, sqlCommandNameFromBytes(b))
 		printHexDump(received)
 	}
 	return
@@ -73,4 +73,15 @@ func printHexDump(data []byte) {
 		}
 		fmt.Println()
 	}
+}
+
+func sqlCommandNameFromBytes(data []byte) string {
+	if data == nil {
+		return "INCOMPLETE SQTYPE"
+	}
+	if len(data) < 2 {
+		return "INVALID DATA"
+	}
+	t := uint16(data[0])<<8 | uint16(data[1])
+	return constants.SQLCommandType(t).String()
 }

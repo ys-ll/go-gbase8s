@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"gitee.com/GBase8s/go-gbase8s/internal/parser"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 )
 
@@ -31,9 +32,9 @@ func (m *mockQueryExec) ExecuteSimple(msgs ...Message) error {
 func TestNewQuery(t *testing.T) {
 	conn := &mockTransport{}
 
-	writer := func(string) ([]byte, error) {
+	writer := parser.LoEncodeFunc(func(s string) ([]byte, error) {
 		return []byte("ok"), nil
-	}
+	})
 
 	q := NewQuery(conn, writer)
 
@@ -49,13 +50,13 @@ func TestNewQuery(t *testing.T) {
 }
 
 func TestQueryHandle(t *testing.T) {
-	writerOK := func(string) ([]byte, error) {
+	writerOK := parser.LoEncodeFunc(func(s string) ([]byte, error) {
 		return []byte("data"), nil
-	}
+	})
 
-	writerErr := func(string) ([]byte, error) {
+	writerErr := parser.LoEncodeFunc(func(s string) ([]byte, error) {
 		return nil, errors.New("write err")
-	}
+	})
 
 	tests := []struct {
 		name   string

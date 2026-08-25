@@ -6,6 +6,7 @@ package bidir
 
 import (
 	"testing"
+	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/transport"
@@ -22,6 +23,8 @@ func (m *mockTransport) ReadFull(buf []byte) error     { return nil }
 func (m *mockTransport) Close() error                  { return nil }
 func (m *mockTransport) PeekN(n int) ([]byte, error)   { return make([]byte, n), nil }
 func (m *mockTransport) Unread(b []byte) error         { return nil }
+func (m *mockTransport) Location() *time.Location      { return time.UTC }
+func (m *mockTransport) IsClosed() bool                { return false }
 
 // =====================
 // NewEof
@@ -30,7 +33,7 @@ func (m *mockTransport) Unread(b []byte) error         { return nil }
 func TestNewEof(t *testing.T) {
 	tests := []struct {
 		name           string
-		expectedSQType constants.ProtocolType
+		expectedSQType constants.SQLCommandType
 		expectNil      bool
 	}{
 		{

@@ -69,7 +69,7 @@ func (p *Pipeline) Flush() error {
 
 // checkHandlers 接收并处理响应（核心方法）
 func (p *Pipeline) checkHandlers() ([]interface{}, error) {
-	results := make([]interface{}, 0)
+	results := make([]interface{}, 0, 8)
 	op := util.Op("pipeline_check_handle")
 	var errRep error
 	var first = true
@@ -79,7 +79,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 		if err != nil {
 			return nil, op.Wrap(util.KindIO, "failed to get protocol type", err)
 		}
-		sqType := constants.ProtocolType(binary.BigEndian.Uint16(sqTypeBytes))
+		sqType := constants.SQLCommandType(binary.BigEndian.Uint16(sqTypeBytes))
 		var resp transport.PacketLoggable
 		switch sqType {
 		case constants.SQ_ERR:
@@ -130,7 +130,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 				if err != nil {
 					return nil, op.Wrap(util.KindIO, "failed to read next protocol type", err)
 				}
-				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
+				nextType := constants.SQLCommandType(binary.BigEndian.Uint16(typeBytes))
 				if nextType != constants.SQ_TUPLE {
 					p.conn.Unread(typeBytes)
 					break
@@ -152,7 +152,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 				if err != nil {
 					return nil, op.Wrap(util.KindIO, "failed to read next protocol type", err)
 				}
-				nextType := constants.ProtocolType(binary.BigEndian.Uint16(typeBytes))
+				nextType := constants.SQLCommandType(binary.BigEndian.Uint16(typeBytes))
 				if nextType != constants.SQ_BLOB {
 					p.conn.Unread(typeBytes)
 					break

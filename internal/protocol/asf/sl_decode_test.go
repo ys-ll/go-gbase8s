@@ -1,9 +1,6 @@
 // Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
 // All Rights Reserved.
 // See LICENSE for full terms.
-// Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase)
-// All Rights Reserved.
-// See LICENSE for full terms.
 
 package asf
 
@@ -11,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"testing"
+	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
@@ -27,6 +25,8 @@ func (m *mockTransport) ReadFull(buf []byte) error     { return nil }
 func (m *mockTransport) Close() error                  { return nil }
 func (m *mockTransport) PeekN(n int) ([]byte, error)   { return make([]byte, n), nil }
 func (m *mockTransport) Unread(b []byte) error         { return nil }
+func (m *mockTransport) Location() *time.Location      { return time.UTC }
+func (m *mockTransport) IsClosed() bool                { return false }
 
 func TestSLDecodeResp(t *testing.T) {
 	tests := []struct {

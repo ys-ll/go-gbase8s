@@ -15,7 +15,7 @@ import (
 const cursorName = "go_cursor_name_1"
 
 type curnameMessage struct {
-	sqType     constants.ProtocolType
+	sqType     constants.SQLCommandType
 	cursorName string
 }
 

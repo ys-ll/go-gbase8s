@@ -5,6 +5,9 @@
 package biz
 
 import (
+	"time"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/parser"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
@@ -14,14 +17,16 @@ import (
 
 type Query struct {
 	executor    PipeExecutor
+	loc         *time.Location
 	op          util.ErrCtx
-	LargeWriter func(string) ([]byte, error)
+	LargeWriter parser.LoEncodeFunc
 }
 
-func NewQuery(conn transport.Transport, writer func(string) ([]byte, error)) *Query {
+func NewQuery(conn transport.Transport, loWriter parser.LoEncodeFunc) *Query {
 	return &Query{
 		executor:    NewPipeline(conn),
-		LargeWriter: writer,
+		loc:         conn.Location(),
+		LargeWriter: loWriter,
 		op:          util.Op("query_handle"),
 	}
 }
@@ -33,7 +38,7 @@ func (q *Query) Handle(stmtID uint16, idesc *protocol.IdescResponse, args []any)
 	resp, err := q.executor.Execute(
 		cs.NewIdMsg(stmtID),
 		cs.NewCurnameMsg(),
-		cs.NewBindMsg(args, idesc, cbackFunc),
+		cs.NewBindMsg(args, idesc, q.loc, cbackFunc),
 		cs.NewOpenMsg(),
 		bidir.NewEof(),
 	)

@@ -16,7 +16,7 @@ import (
 )
 
 type bbindMessage struct {
-	sqType   constants.ProtocolType
+	sqType   constants.SQLCommandType
 	idesc    *protocol.IdescResponse
 	bbindCnt uint16
 	args     []any
@@ -35,14 +35,14 @@ func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 	var blobdata []string
 	op := util.Op("encode_bbind")
 	for i, field := range b.idesc.Fields {
-		var sqtype int
-		sqtype = typeconv.UdtConv(int(field.SqlType), field.ExtInfo.ExtID)
-		if sqtype == int(field.SqlType) {
-			sqtype = typeconv.MASKNONULL(int(field.SqlType))
-		}
-		if (sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT) && b.args[i] != nil {
+		sqtype := typeconv.MaskNoNull(field.SqlType)
+		if (sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT) && !util.IsNilValue(b.args[i]) {
 			b.bbindCnt++
-			blobdata = append(blobdata, util.ToString(b.args[i]))
+			str, err := util.ToString(b.args[i])
+			if err != nil {
+				return nil, op.Wrap(util.KindInternal, "failed to convert parameter value to string", err)
+			}
+			blobdata = append(blobdata, str)
 			b.blobIdx = append(b.blobIdx, i)
 		}
 	}
@@ -75,10 +75,11 @@ func (b *bbindMessage) PacketAttributes() (string, []transport.PacketAttribute) 
 	if b.bbindCnt != 0 {
 		var fieldAttrs []transport.PacketAttribute
 		for i, v := range b.blobIdx {
-			val := util.ToString(b.args[v])
+			val, _ := util.ToString(b.args[v])
+			x, _ := util.ToString(val)
 			fieldAttrs = append(fieldAttrs, transport.PacketAttribute{
 				Key:   fmt.Sprintf("%d) Field DataStat", i),
-				Value: fmt.Sprintf("<%d bytes of BLOB DATA> %d batch", len(util.ToString(val)), len(util.ToString(val))/BLOB_BUF_SIZE+1),
+				Value: fmt.Sprintf("<%d bytes of BLOB DATA> %d batch", len(x), len(x)/BLOB_BUF_SIZE+1),
 			})
 		}
 		return b.sqType.String(), []transport.PacketAttribute{

@@ -13,7 +13,7 @@ import (
 )
 
 type rbworkMessage struct {
-	sqType    constants.ProtocolType
+	sqType    constants.SQLCommandType
 	savePoint uint16
 }
 

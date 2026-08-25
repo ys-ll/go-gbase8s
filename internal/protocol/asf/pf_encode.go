@@ -60,10 +60,10 @@ func setAscBinary(buf *bytes.Buffer) error {
 	if err := transport.WriteUShort(buf, SQ_ASCBINARY); err != nil {
 		return op.Wrap(util.KindIO, "failed to write asc binary", err)
 	}
-	if err := transport.WriteUInt(buf, PF_RESTORE); err != nil {
+	if err := transport.WriteUInt(buf, pfRestore); err != nil {
 		return op.Wrap(util.KindIO, "failed to write restore value", err)
 	}
-	if err := transport.WriteCLenStyleStr(buf, FLTTYPE); err != nil {
+	if err := transport.WriteCLenStyleStr(buf, fltTypt); err != nil {
 		return op.Wrap(util.KindIO, "failed to write flt type", err)
 	}
 	return nil
@@ -87,17 +87,17 @@ func setAscBparms(buf *bytes.Buffer, name, pwd string) error {
 		return op.Wrap(util.KindIO, "failed to write appl name", err)
 	}
 
-	if err := transport.WriteUInt(buf, 316); err != nil {
+	if err := transport.WriteUInt(buf, cap1); err != nil {
 		return op.Wrap(util.KindIO, "failed to write value 316", err)
 	}
-	if err := transport.WriteUInt(buf, 0); err != nil {
+	if err := transport.WriteUInt(buf, cap2); err != nil {
 		return op.Wrap(util.KindIO, "failed to write zero value", err)
 	}
-	if err := transport.WriteUInt(buf, 0); err != nil {
+	if err := transport.WriteUInt(buf, cap3); err != nil {
 		return op.Wrap(util.KindIO, "failed to write second zero value", err)
 	}
 
-	if err := transport.WriteUShort(buf, 1); err != nil {
+	if err := transport.WriteUShort(buf, utypeInternet); err != nil {
 		return op.Wrap(util.KindIO, "failed to write user type", err)
 	}
 	if err := transport.WriteCLenStyleStr(buf, name); err != nil {
@@ -127,7 +127,7 @@ func setAscInitReq(buf *bytes.Buffer, srvname, dbname string) error {
 	if err := transport.WriteUShort(buf, SQ_ASCINITREQ); err != nil {
 		return op.Wrap(util.KindIO, "failed to write asc init req", err)
 	}
-	if err := transport.WriteUShort(buf, stmtType); err != nil {
+	if err := transport.WriteUShort(buf, asfConnect); err != nil {
 		return op.Wrap(util.KindIO, "failed to write stmt type", err)
 	}
 	if err := transport.WriteUInt(buf, stmtOptions); err != nil {
@@ -139,16 +139,16 @@ func setAscInitReq(buf *bytes.Buffer, srvname, dbname string) error {
 	if err := transport.WriteCLenStyleStr(buf, dbname); err != nil {
 		return op.Wrap(util.KindIO, "failed to write database name", err)
 	}
-	if err := transport.WriteCLenStyleStr(buf, zeroStrVal); err != nil {
+	if err := transport.WriteCLenStyleStr(buf, emptyStr); err != nil {
 		return op.Wrap(util.KindIO, "failed to write zero string value 1", err)
 	}
-	if err := transport.WriteCLenStyleStr(buf, zeroStrVal); err != nil {
+	if err := transport.WriteCLenStyleStr(buf, emptyStr); err != nil {
 		return op.Wrap(util.KindIO, "failed to write zero string value 2", err)
 	}
-	if err := transport.WriteCLenStyleStr(buf, zeroStrVal); err != nil {
+	if err := transport.WriteCLenStyleStr(buf, emptyStr); err != nil {
 		return op.Wrap(util.KindIO, "failed to write zero string value 3", err)
 	}
-	if err := transport.WriteCLenStyleStr(buf, zeroStrVal); err != nil {
+	if err := transport.WriteCLenStyleStr(buf, emptyStr); err != nil {
 		return op.Wrap(util.KindIO, "failed to write zero string value 4", err)
 	}
 	return nil
@@ -216,21 +216,28 @@ func setAscProc(buf *bytes.Buffer) error {
 		return op.Wrap(util.KindIO, "failed to write umask value", err)
 	}
 
-	program := os.Args[0]
+	program, err := os.Executable()
+	if err != nil {
+		return op.Wrap(util.KindInternal, "failed to get executable path", err)
+	}
 	if err := transport.WriteUShort(buf, SQ_ASCMISC_60); err != nil {
 		return op.Wrap(util.KindIO, "failed to write asc misc60", err)
 	}
+	// 10 = 4 + 4 + 2  (+1 程序 0 结束长度+1)
 	if err := transport.WriteUShort(buf, uint16(10+len(program)+1)); err != nil {
 		return op.Wrap(util.KindIO, "failed to write program length", err)
 	}
 	if err := transport.WriteUInt(buf, uint32(os.Getuid())); err != nil {
 		return op.Wrap(util.KindIO, "failed to write user id", err)
 	}
-	if err := transport.WriteUInt(buf, uint32(os.Getuid())); err != nil {
+	if err := transport.WriteUInt(buf, uint32(os.Getgid())); err != nil {
 		return op.Wrap(util.KindIO, "failed to write second user id", err)
 	}
 	if err := transport.WriteCLenStyleStr(buf, program); err != nil {
 		return op.Wrap(util.KindIO, "failed to write program", err)
 	}
+
+	// fmt.Printf("->>program:%+v, cwd:%+v, tty:%+v; hostname:%+v; uid:%+v; gid:%+v; pid:%+v; \n",
+	// program, cwd, tty, hostname, os.Getegid(), os.Getuid(), os.Getpid())
 	return nil
 }

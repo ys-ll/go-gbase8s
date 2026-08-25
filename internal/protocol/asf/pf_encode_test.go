@@ -83,8 +83,8 @@ func TestSetAscBinary(t *testing.T) {
 		t.Fatal("expected encoded binary data")
 	}
 
-	if !bytes.Contains(data, []byte(FLTTYPE)) {
-		t.Fatalf("expected FLTTYPE %q in output", FLTTYPE)
+	if !bytes.Contains(data, []byte(fltTypt)) {
+		t.Fatalf("expected FLTTYPE %q in output", fltTypt)
 	}
 }
 

@@ -8,61 +8,6 @@ import (
 	"testing"
 )
 
-// TestToString 表格驱动测试，覆盖所有类型分支
-func TestToString(t *testing.T) {
-	tests := []struct {
-		name  string
-		input any
-		want  string
-	}{
-		// string 类型
-		{"string normal", "hello", "hello"},
-		{"string empty", "", ""},
-		{"string special", "a b\nc", "a b\nc"},
-
-		// []byte 类型
-		{"[]byte normal", []byte("test"), "test"},
-		{"[]byte empty", []byte{}, ""},
-
-		// 有符号整数
-		{"int positive", int(123), "123"},
-		{"int negative", int(-456), "-456"},
-		{"int8", int8(8), "8"},
-		{"int16", int16(16), "16"},
-		{"int32", int32(32), "32"},
-		{"int64", int64(64), "64"},
-
-		// 无符号整数
-		{"uint", uint(100), "100"},
-		{"uint8", uint8(8), "8"},
-		{"uint16", uint16(16), "16"},
-		{"uint32", uint32(32), "32"},
-		{"uint64", uint64(64), "64"},
-
-		// 浮点数
-		{"float32", float32(1.23), "1.230000"},
-		{"float64", float64(4.56), "4.560000"},
-
-		// bool
-		{"bool true", true, "true"},
-		{"bool false", false, "false"},
-
-		// default 分支（任意其他类型）
-		{"default struct", struct{ Name string }{"test"}, "{test}"},
-		{"default nil", nil, "<nil>"},
-		{"default map", map[string]int{"a": 1}, "map[a:1]"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := ToString(tt.input)
-			if got != tt.want {
-				t.Errorf("ToString() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // TestBoolToUInt16 表格驱动，true/false 全覆盖
 func TestBoolToUInt16(t *testing.T) {
 	tests := []struct {
@@ -102,7 +47,7 @@ func TestCompressWhitespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := CompressWhitespace(tt.input)
+			got := LogCompactWhitespace(tt.input)
 			if got != tt.want {
 				t.Errorf("CompressWhitespace() = %q, want %q", got, tt.want)
 			}
@@ -130,9 +75,106 @@ func TestTruncateAny(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := TruncateAny(tt.input, tt.maxLen)
+			got := LogTruncateValue(tt.input, tt.maxLen)
 			if got != tt.want {
 				t.Errorf("TruncateAny() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsNilValue(t *testing.T) {
+	var nilIntPtr *int
+	var nilBytes []byte
+	var nilMap map[string]int
+	var nilChan chan int
+	var nilFunc func()
+	var nilIface any
+	var nilPtrToNilBytes *[]byte // 指针本身非 nil，指向的 slice 变量也是 nil
+
+	nonNilBytes := []byte{}       // 空但非 nil 的 slice
+	nonNilMap := map[string]int{} // 空但非 nil 的 map
+	i := 42
+	nonNilIntPtr := &i
+
+	// *[]byte 指向一个真正 nil 的 []byte
+	var innerNilBytes []byte
+	ptrToInnerNilBytes := &innerNilBytes
+
+	cases := []struct {
+		name string
+		v    any
+		want bool
+	}{
+		{"true nil", nil, true},
+		{"nil int pointer", nilIntPtr, true},
+		{"nil byte slice", nilBytes, true},
+		{"nil map", nilMap, true},
+		{"nil chan", nilChan, true},
+		{"nil func", nilFunc, true},
+		{"nil interface value", nilIface, true},
+		{"nil pointer to slice variable", nilPtrToNilBytes, true},
+		{"pointer to a nil slice (deref)", ptrToInnerNilBytes, true},
+
+		{"non-nil int pointer", nonNilIntPtr, false},
+		{"empty but non-nil slice", nonNilBytes, false},
+		{"empty but non-nil map", nonNilMap, false},
+		{"plain int", 0, false},
+		{"plain string", "", false},
+		{"plain bool false", false, false},
+		{"non-empty slice", []byte{0x01}, false},
+		{"struct value", struct{}{}, false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := IsNilValue(c.v)
+			if got != c.want {
+				t.Errorf("IsNilValue(%#v) = %v, want %v", c.v, got, c.want)
+			}
+		})
+	}
+}
+
+func TestFormatValue(t *testing.T) {
+	var nilIntPtr *int
+
+	cases := []struct {
+		name string
+		v    any
+		want string
+	}{
+		{"nil", nil, "<nil>"},
+		{"string", "hello", "hello"},
+		{"empty string", "", ""},
+		{"[]byte", []byte("abc"), "abc"},
+		{"empty []byte", []byte{}, ""},
+		{"nil []byte", []byte(nil), ""},
+		{"int", 42, "42"},
+		{"negative int", -42, "-42"},
+		{"int64", int64(9223372036854775807), "9223372036854775807"},
+		{"int32", int32(-32768), "-32768"},
+		{"int16", int16(-128), "-128"},
+		{"int8", int8(-1), "-1"},
+		{"uint", uint(42), "42"},
+		{"uint64", uint64(18446744073709551615), "18446744073709551615"},
+		{"uint32", uint32(4294967295), "4294967295"},
+		{"uint16", uint16(65535), "65535"},
+		{"uint8", uint8(255), "255"},
+		{"float64", 3.14159, "3.14159"},
+		{"float64 integer-valued", float64(100), "100"},
+		{"float32", float32(2.5), "2.5"},
+		{"bool true", true, "true"},
+		{"bool false", false, "false"},
+		{"unsupported type falls back to %v", nilIntPtr, "<nil>"},
+		{"unsupported struct falls back to %v", struct{ A int }{A: 1}, "{1}"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := FormatValue(c.v)
+			if got != c.want {
+				t.Errorf("FormatValue(%#v) = %q, want %q", c.v, got, c.want)
 			}
 		})
 	}

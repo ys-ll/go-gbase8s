@@ -19,7 +19,7 @@ func TestNewGetroutine(t *testing.T) {
 	tests := []struct {
 		name           string
 		signature      string
-		expectedSQType constants.ProtocolType
+		expectedSQType constants.SQLCommandType
 		expectedFparam bool
 		expectNil      bool
 	}{
@@ -254,8 +254,8 @@ func TestGetroutineRespDecodeMsg(t *testing.T) {
 			if res.SqType != constants.SQ_GETROUTINE {
 				t.Errorf("SqType 不匹配：期望 %v，实际 %v", constants.SQ_GETROUTINE, res.SqType)
 			}
-			if res.Handler != tt.expectedHandler {
-				t.Errorf("Handler 不匹配：期望 %d，实际 %d", tt.expectedHandler, res.Handler)
+			if res.HandlerID != tt.expectedHandler {
+				t.Errorf("Handler 不匹配：期望 %d，实际 %d", tt.expectedHandler, res.HandlerID)
 			}
 		})
 	}

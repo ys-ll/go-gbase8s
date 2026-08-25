@@ -7,6 +7,7 @@ package parser
 import (
 	"database/sql/driver"
 	"encoding/binary"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -17,122 +18,102 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
-// 类型固定长度常量
+// UDT 协议头构成：1 字节 Indicator/Flag + 4 字节 Length (uint32)
 const (
-	lvarcharNullLen     = 5
-	lvarcharNullFlagLen = 1
-	lvarcharLenField    = 4
-
-	loNullLen     = 5
-	loNullFlagLen = 1
-	loLenField    = 4
-
-	boolNullLen = 5
+	udtFlagLen   = 1                        // 1 字节 UDT 状态标志位
+	udtLenField  = 4                        // 4 字节 Payload 长度字段
+	udtHeaderLen = udtFlagLen + udtLenField // 5 字节 协议头总长度
 
 	headerLength = 2
 )
 
-func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interFunc LoRWorkFunc, parseTime bool) (newOffset int,
-	val driver.Value, blobHeader []byte, err error) {
-	var sqtype int
-	sqtype = typeconv.UdtConv(int(field.Type), field.ExtInfo.ExtID)
-	if sqtype == int(field.Type) {
-		sqtype = typeconv.MASKNONULL(int(field.Type))
-	}
+func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, callbackFunc LoDecodeFunc,
+	parseTime bool, loc *time.Location) (newOffset int, val driver.Value, textHeader []byte, err error) {
+	sqtype := typeconv.MaskNoNull(field.Type)
+
 	switch sqtype {
-	case constants.SQLSMINT:
-		if len(rawData) < offset+constants.SIZSMINT {
-			return offset, nil, nil, util.NewErrorf("parse_smint", util.KindProtocol,
-				"truncated smint data for column %s (need %d bytes, got %d)", field.Name, constants.SIZSMINT, len(rawData)-offset)
+	case constants.SQLSMINT, constants.SQLTINYINT:
+		if err := checkTruncated(rawData, offset, constants.SIZSMINT, "smint", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		u := binary.BigEndian.Uint16(rawData[offset : offset+constants.SIZSMINT])
+		u := binary.BigEndian.Uint16(rawData[offset:])
+		offset += constants.SIZSMINT
 		if u == constants.SMALLINT_NULL {
 			val = nil
 		} else {
 			val = int64(int16(u))
 		}
-		offset += constants.SIZSMINT
 
-	case constants.SQLINT, constants.SQLSERIAL:
-		if len(rawData) < offset+constants.SIZINT {
-			return offset, nil, nil, util.NewErrorf("parse_integer", util.KindProtocol,
-				"truncated integer data for column %s (need %d bytes, got %d)", field.Name, constants.SIZINT, len(rawData)-offset)
+	case constants.SQLINT, constants.SQLSERIAL, constants.SQLMDINT:
+		if err := checkTruncated(rawData, offset, constants.SIZINT, "integer", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		u := binary.BigEndian.Uint32(rawData[offset : offset+constants.SIZINT])
+		u := binary.BigEndian.Uint32(rawData[offset:])
+		offset += constants.SIZINT
 		if u == constants.INTEGER_NULL {
 			val = nil
 		} else {
 			val = int64(int32(u))
 		}
-		offset += constants.SIZINT
 
-	case constants.SQLBIGINT, constants.SQLBIGSERIAL:
-		if len(rawData) < offset+constants.SIZBIGINT {
-			return offset, nil, nil, util.NewErrorf("parse_bigint", util.KindProtocol,
-				"truncated bigint data for column %s (need %d bytes, got %d)", field.Name, constants.SIZBIGINT, len(rawData)-offset)
+	case constants.SQLBIGINT, constants.SQLBIGSERIAL, constants.SQLBIGINTUNS:
+		if err := checkTruncated(rawData, offset, constants.SIZBIGINT, "bigint", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		u := binary.BigEndian.Uint64(rawData[offset : offset+constants.SIZBIGINT])
+		u := binary.BigEndian.Uint64(rawData[offset:])
+		offset += constants.SIZBIGINT
 		if u == constants.BIGINT_NULL {
 			val = nil
 		} else {
 			val = int64(u)
 		}
-		offset += constants.SIZBIGINT
 
 	case constants.SQLINT8, constants.SQLSERIAL8:
-		if len(rawData) < offset+constants.SIZINT8 {
-			return offset, nil, nil, util.NewErrorf("parse_int8", util.KindProtocol,
-				"truncated int8 data for column %s (need %d bytes, got %d)", field.Name, constants.SIZINT8, len(rawData)-offset)
+		if err := checkTruncated(rawData, offset, constants.SIZINT8, "int8", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		// 结构拆分：2 + 4 + 4
-		sign := binary.BigEndian.Uint16(rawData[offset : offset+2])
-		low := binary.BigEndian.Uint32(rawData[offset+2 : offset+6])
-		high := binary.BigEndian.Uint32(rawData[offset+6 : offset+10])
-		// 合并成完整 64 位数
-		value := (uint64(high) << 32) | uint64(low)
-		switch sign { // 判断符号
-		case constants.INT8_NULL_FLAG:
+		u8, isNull := typeconv.DecodeInt8(rawData[offset : offset+constants.SIZINT8])
+		if isNull {
 			val = nil
-		case constants.INT8_NEGA_FLAG:
-			val = -int64(value)
-		default:
-			val = int64(value)
+		} else {
+			val = u8
 		}
 		offset += constants.SIZINT8
 
 	case constants.SQLSMFLOAT:
-		if len(rawData) < offset+int(constants.SIZSMFLOAT) {
-			return offset, nil, nil, util.NewErrorf("parse_smfloat", util.KindProtocol,
-				"truncated smfloat data for column %s (need %d bytes, got %d)", field.Name, constants.SIZSMFLOAT, len(rawData)-offset)
+		if err := checkTruncated(rawData, offset, constants.SIZSMFLOAT, "smfloat", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		d1Bits := binary.BigEndian.Uint32(rawData[offset : offset+int(constants.SIZSMFLOAT)])
+		d1Bits := binary.BigEndian.Uint32(rawData[offset:])
+		offset += constants.SIZSMFLOAT
 		if d1Bits == constants.FLOAT32_NULL {
 			val = nil
 		} else {
 			val = math.Float32frombits(d1Bits)
 		}
-		offset += int(constants.SIZSMFLOAT)
 
 	case constants.SQLFLOAT:
-		if len(rawData) < offset+int(constants.SIZFLOAT) {
-			return offset, nil, nil, util.NewErrorf("parse_float", util.KindProtocol,
-				"truncated float data for column %s (need %d bytes, got %d)", field.Name, constants.SIZFLOAT, len(rawData)-offset)
+		if err := checkTruncated(rawData, offset, constants.SIZFLOAT, "float", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		d1Bits := binary.BigEndian.Uint64(rawData[offset : offset+int(constants.SIZFLOAT)])
+		d1Bits := binary.BigEndian.Uint64(rawData[offset:])
+		offset += constants.SIZFLOAT
 		if d1Bits == constants.FLOAT64_NULL {
 			val = nil
 		} else {
 			val = math.Float64frombits(d1Bits)
 		}
-		offset += int(constants.SIZFLOAT)
 
 	case constants.SQLMONEY, constants.SQLDECIMAL:
-		decLen, _, _ := typeconv.GetDecimalLength(int(field.Len))
-		if len(rawData) < offset+decLen {
-			return offset, nil, nil, util.NewErrorf("parse_decimal", util.KindProtocol,
-				"truncated decimal/money data for column %s (need %d bytes, got %d)", field.Name, decLen, len(rawData)-offset)
+		decLen := typeconv.DecimalByteLen(int(field.Len))
+		if err := checkTruncated(rawData, offset, decLen, "decimal/money", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		valDec := typeconv.NewDecimal(rawData[offset : offset+decLen]).ToString()
+		valDec, decErr := typeconv.DecimalDecode(rawData[offset : offset+decLen])
+		if decErr != nil {
+			return offset, nil, nil, util.WrapError("parse_decimal", util.KindProtocol,
+				"failed to decode decimal/money value for column "+field.Name, decErr)
+		}
 		if len(valDec) == 0 {
 			val = nil
 		} else {
@@ -140,155 +121,219 @@ func ParseField(rawData []byte, field protocol.DescFieldInfo, offset int, interF
 		}
 		offset += decLen
 
-	case constants.SQLDTIME: // constants.SQLINTERVAL 不支持
-		gdt := typeconv.NewGDateTime(int(field.Len))
-		dtLen := gdt.Length
-		deciVal := typeconv.NewDecimal(rawData[offset : offset+dtLen]).ToString()
-		if len(rawData) < offset+dtLen {
-			return offset, nil, nil, util.NewErrorf("parse_dtime", util.KindProtocol,
-				"truncated dtime/interval data for column %s (need %d bytes, got %d)", field.Name, dtLen, len(rawData)-offset)
+	case constants.SQLDATE:
+		if err := checkTruncated(rawData, offset, constants.SIZDATE, "date", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		if len(deciVal) == 0 {
+		if binary.BigEndian.Uint32(rawData[offset:]) == constants.INTEGER_NULL {
 			val = nil
 		} else {
-			layout, dtstart, dtlen, fraclen := gdt.GetLayout()
-			dtVal := gdt.DeciConvDtVal(deciVal, dtstart, dtlen, fraclen)
+			valStr, dErr := typeconv.DateDecode(rawData[offset : offset+constants.SIZDATE])
+			if dErr != nil {
+				return offset, nil, nil, util.WrapError("parse_date", util.KindProtocol,
+					"failed to decode date value for column "+field.Name, dErr)
+			}
+			val = valStr
 			if parseTime {
-				val, err = time.ParseInLocation(layout, dtVal, time.Local)
-				if err != nil {
-					return offset, nil, nil, util.WrapError("parse_datetime", util.KindProtocol, "failed to parse datetime value", err)
+				valDt, perr := typeconv.ParseDateTime(valStr, loc)
+				if perr == nil {
+					val = valDt
+				} else {
+					log.Println("parse_time_error", perr)
 				}
-			} else {
-				val = gdt.SplitDatetimeField(dtVal, false)
+			}
+		}
+		offset += constants.SIZDATE
+
+	case constants.SQLDTIME, constants.SQLINTERVAL, constants.SQLTIMESTAMP:
+		dtLen := typeconv.CalcDtiFieldLength(int16(field.Len))
+		if err := checkTruncated(rawData, offset, dtLen, "datetime", field.Name); err != nil {
+			return offset, nil, nil, err
+		}
+		raw := rawData[offset : offset+dtLen]
+		if isAllZero(raw) { // 全零字节 = NULL，这是 Informix/GBase 系时间类型的惯例编码
+			val = nil
+		} else {
+			valStr, dtErr := typeconv.DTimeDecode(raw, int16(field.Len))
+			if dtErr != nil {
+				return offset, nil, nil, util.WrapError("parse_dtime", util.KindProtocol,
+					"failed to decode datetime value for column "+field.Name, dtErr)
+			}
+			//val = trimLeadingZeros(valStr) // 是否移除前面的0
+			val = valStr
+			if parseTime {
+				valDt, perr := typeconv.ParseDateTime(valStr, loc)
+				if perr == nil {
+					val = valDt
+				} else {
+					log.Println("parse_dt_time_error", perr)
+				}
 			}
 		}
 		offset += dtLen
 
-	case constants.SQLDATE:
-		dateLen := int(field.Len)
-		if len(rawData) < offset+dateLen {
-			return offset, nil, nil, util.NewErrorf("parse_date", util.KindProtocol,
-				"truncated date data for column %s (need %d bytes, got %d)", field.Name, dateLen, len(rawData)-offset)
-		}
-		if binary.BigEndian.Uint32(rawData[offset:offset+dateLen]) == constants.INTEGER_NULL {
-			val = nil
-		} else {
-			val = (typeconv.NewGDate()).ParseDateToString(rawData[offset : offset+dateLen])
-		}
-		offset += dateLen
-
-	case constants.SQLBOOL:
-		if len(rawData) < offset+boolNullLen {
-			return offset, nil, nil, util.NewErrorf("parse_bool", util.KindProtocol,
-				"truncated bool length for column %s (need %d bytes, got %d)", field.Name, boolNullLen, len(rawData)-offset)
-		}
-		if rawData[offset] == constants.BOOL_FIRST_FLAG_NULL {
-			val = nil
-			offset += boolNullLen
-		} else {
-			if len(rawData) < offset+boolNullLen+constants.SIZBOOL {
-				return offset, nil, nil, util.NewErrorf("parse_bool", util.KindProtocol,
-					"truncated bool length for column %s (need %d bytes, got %d)",
-					field.Name, boolNullLen+constants.SIZBOOL, len(rawData)-offset)
-			}
-			offset += boolNullLen
-			val = rawData[offset] != 0
-			offset += constants.SIZBOOL
-		}
-
-	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2:
-		if len(rawData) < offset+headerLength {
-			return offset, nil, nil, util.NewErrorf("parse_varchar", util.KindProtocol,
-				"truncated varchar length for column %s (need %d bytes, got %d)", field.Name, headerLength, len(rawData)-offset)
-		}
-		length := int(binary.BigEndian.Uint16(rawData[offset : offset+headerLength]))
-		offset += headerLength
-		if len(rawData) < offset+length {
-			return offset, nil, nil, util.NewErrorf("parse_varchar", util.KindProtocol,
-				"truncated varchar data for column %s (need %d bytes, got %d)", field.Name, length, len(rawData)-offset)
-		}
-		val = string(rawData[offset : offset+length])
-		if val == constants.CHAR_NULL {
-			val = nil
-		}
-		offset += length
-
-	case constants.SQLLVARCHAR:
-		if len(rawData) < offset+lvarcharNullLen {
-			return offset, nil, nil, util.NewErrorf("parse_lvarchar", util.KindProtocol,
-				"truncated lvarchar length for column %s (need %d bytes, got %d)", field.Name, lvarcharNullLen, len(rawData)-offset)
-		}
-		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
-			val = nil
-			offset += lvarcharNullLen
-		} else { // 有值，继续读取长度
-			offset += lvarcharNullFlagLen
-			length := int(binary.BigEndian.Uint32(rawData[offset : offset+lvarcharLenField]))
-			offset += lvarcharLenField
-			if len(rawData) < offset+length {
-				return offset, nil, nil, util.NewErrorf("parse_lvarchar", util.KindProtocol,
-					"truncated lvarchar data for column %s (need %d bytes, got %d)",
-					field.Name, length, len(rawData)-offset)
-			}
-			val = string(rawData[offset : offset+length])
-			offset += length
-		}
-
 	case constants.SQLCHAR, constants.SQLNCHAR:
 		length := int(field.Len)
-		if len(rawData) < offset+length {
-			return offset, nil, nil, util.NewErrorf("parse_char", util.KindProtocol,
-				"truncated char data for column %s (need %d bytes, got %d)", field.Name, length, len(rawData)-offset)
+		if err := checkTruncated(rawData, offset, length, "char", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		if string(rawData[offset:offset+1]) == constants.CHAR_NULL {
+		// 零内存分配 NULL 判定
+		if length > 0 && rawData[offset] == constants.CHAR_NULL_BYTE {
 			val = nil
 		} else {
 			originVal := string(rawData[offset : offset+length])
-			val = strings.TrimRight(originVal, " \x00") // 处理结尾的 空格 或 ascii0 两种情况
+			val = strings.TrimRight(originVal, " \x00") // 裁剪尾部空格与 ASCII 0
 		}
 		offset += length
 
-	case constants.SQLTEXT, constants.SQLBYTES: //byte text(blob)
-		if len(rawData) < offset+constants.SIZTEXT {
-			return offset, nil, nil, util.NewErrorf("parse_text", util.KindProtocol,
-				"truncated char data for column %s (need %d bytes, got %d)", field.Name, constants.SIZTEXT, len(rawData)-offset)
+	case constants.SQLVCHAR, constants.SQLVCHAR2, constants.SQLNVCHAR, constants.SQLNVCHAR2:
+		if err := checkTruncated(rawData, offset, headerLength, "varchar length", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		blobStruct, err := typeconv.ReadBlob(rawData[offset : offset+constants.SIZTEXT])
-		if err != nil {
-			return offset, nil, nil, util.WrapError("parse_text", util.KindInternal, "error parsing text data error", err)
+		length := int(binary.BigEndian.Uint16(rawData[offset:]))
+		offset += headerLength
+
+		if err := checkTruncated(rawData, offset, length, "varchar data", field.Name); err != nil {
+			return offset, nil, nil, err
 		}
-		if blobStruct.IsNull() {
+		strVal := string(rawData[offset : offset+length])
+		if strVal == constants.CHAR_NULL {
 			val = nil
 		} else {
-			blobHeader = blobStruct.Serialize()
+			val = strVal
+		}
+		offset += length
+
+	case constants.SQLTEXT, constants.SQLBYTES:
+		if err := checkTruncated(rawData, offset, constants.SIZTEXT, "text/bytes", field.Name); err != nil {
+			return offset, nil, nil, err
+		}
+		textStruct, bErr := typeconv.DecodeText(rawData[offset : offset+constants.SIZTEXT])
+		if bErr != nil {
+			return offset, nil, nil, util.WrapError("parse_text", util.KindInternal,
+				"failed to parse text/bytes header for column "+field.Name, bErr)
+		}
+		if textStruct.IsNull() {
+			val = nil
+		} else {
+			textHeader = typeconv.EncodeText(textStruct)
 		}
 		offset += constants.SIZTEXT
 
-	case constants.SQLBLOB, constants.SQLCLOB: //blob clob
-		if len(rawData) < offset+loNullLen {
-			return offset, nil, nil, util.NewErrorf("parse_bclob", util.KindProtocol,
-				"truncated bclob length for column %s (need %d bytes, got %d)", field.Name, loNullLen, len(rawData)-offset)
-		}
-		if rawData[offset] == constants.LVARCHAR_FIRST_FLAG_NULL { // NULL判断
-			val = nil
-			offset += loNullLen
-		} else { // 有值，继续读取长度
-			offset += loNullFlagLen
-			length := int(binary.BigEndian.Uint32(rawData[offset : offset+loLenField]))
-			offset += loLenField
-			if len(rawData) < offset+length {
-				return offset, nil, nil, util.NewErrorf("parse_bclob", util.KindProtocol,
-					"truncated bclob data for column %s (need %d bytes, got %d)", field.Name, length, len(rawData)-offset)
-			}
-			val, err = interFunc(rawData[offset : offset+length])
+	case constants.SQLUDTVAR, constants.SQLUDTFIXED, constants.SQLSENDRECV:
+		switch field.ExtInfo.ExtID {
+		case constants.XID_LVARCHAR, constants.XID_JSON, constants.XID_BSON, constants.XID_CLOB2, constants.XID_RAW, constants.XID_VARBINARY:
+			payload, nextOff, isNull, err := parseUDTData(rawData, offset, field.Name, "lvarchar")
 			if err != nil {
-				return offset, nil, nil, util.NewErrorf("parse_bclob", util.KindProtocol,
-					"sqlblob/clob error detail  %s ", err)
+				return offset, nil, nil, err
 			}
-			offset += length
+			offset = nextOff
+			if !isNull {
+				val = string(payload)
+			}
+
+		case constants.XID_BOOLEAN:
+			payload, nextOff, isNull, err := parseUDTData(rawData, offset, field.Name, "bool")
+			if err != nil {
+				return offset, nil, nil, err
+			}
+			offset = nextOff
+			if !isNull {
+				if len(payload) == 0 {
+					return offset, nil, nil, util.NewErrorf("parse_bool", util.KindProtocol,
+						"empty payload for boolean column %s", field.Name)
+				}
+				val = payload[0] != 0 // 非 0 即为 true
+			}
+
+		case constants.XID_BLOB, constants.XID_CLOB:
+			payload, nextOff, isNull, err := parseUDTData(rawData, offset, field.Name, "blob/clob")
+			if err != nil {
+				return offset, nil, nil, err
+			}
+			offset = nextOff
+			if !isNull {
+				val, err = callbackFunc(payload)
+				if err != nil {
+					return offset, nil, nil, util.WrapError("parse_bclob", util.KindProtocol,
+						"blob/clob decode callback failed for column "+field.Name, err)
+				}
+			}
+
+		default:
+			return offset, nil, nil, util.NewErrorf("bind_udt_var", util.KindInvalidArg, "unsupported UDT type %v", field.ExtInfo.ExtID)
 		}
+
 	default:
-		return offset, nil, nil, util.NewErrorf("parse_field", util.KindInternal, "unsupported column type %v for field %s", field.Type, field.Name)
+		return offset, nil, nil, util.NewErrorf("parse_field", util.KindInternal,
+			"unsupported column type %d (raw=%d, ext_id=%d) for field %s", sqtype, field.Type, field.ExtInfo.ExtID, field.Name)
 	}
-	return offset, val, blobHeader, nil
+
+	return offset, val, textHeader, nil
+}
+
+func checkTruncated(rawData []byte, offset, need int, typeName, colName string) error {
+	if need < 0 {
+		return util.NewErrorf("parse_"+typeName, util.KindProtocol,
+			"invalid length %d for column %s", need, colName)
+	}
+	got := len(rawData) - offset
+	if got < need {
+		if got < 0 {
+			got = 0
+		}
+		return util.NewErrorf("parse_"+typeName, util.KindProtocol,
+			"truncated %s data for column %s (need %d bytes, got %d)", typeName, colName, need, got)
+	}
+	return nil
+}
+
+func parseUDTData(rawData []byte, offset int, colName, typeName string) (payload []byte, nextOffset int, isNull bool, err error) {
+	if err := checkTruncated(rawData, offset, udtHeaderLen, typeName+" header", colName); err != nil {
+		return nil, offset, false, err
+	}
+
+	if rawData[offset] == constants.UDT_NULL_FLAG {
+		return nil, offset + udtHeaderLen, true, nil
+	}
+
+	length := int(binary.BigEndian.Uint32(rawData[offset+udtFlagLen:]))
+	payloadOffset := offset + udtHeaderLen
+
+	if err := checkTruncated(rawData, payloadOffset, length, typeName+" data", colName); err != nil {
+		return nil, offset, false, err
+	}
+
+	return rawData[payloadOffset : payloadOffset+length], payloadOffset + length, false, nil
+}
+
+func isAllZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func trimLeadingZeros(s string) string {
+	if s == "" {
+		return ""
+	}
+
+	isNeg := false
+	if s[0] == '-' {
+		isNeg = true
+		s = s[1:]
+	}
+
+	s = strings.TrimLeft(s, "0")
+	if s == "" {
+		return "0"
+	}
+
+	if isNeg {
+		return "-" + s
+	}
+	return s
 }

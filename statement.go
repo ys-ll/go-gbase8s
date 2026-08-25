@@ -28,7 +28,7 @@ var (
 		params []any,
 	) (int64, int64, error) {
 		return biz.NewExecute(conn, func(str string) ([]byte, error) {
-			return biz.NewLargeData(conn).HandleWriteData(str)
+			return biz.NewLargeObject(conn).HandleWriteData(str)
 		}).Handle(stmtID, idesc, params)
 	}
 
@@ -39,7 +39,7 @@ var (
 		params []any,
 	) (*protocol.DescResponse, error) {
 		return biz.NewQuery(conn, func(str string) ([]byte, error) {
-			return biz.NewLargeData(conn).HandleWriteData(str)
+			return biz.NewLargeObject(conn).HandleWriteData(str)
 		}).Handle(stmtID, idesc, params)
 	}
 )
@@ -71,7 +71,12 @@ func (stmt *stmt) NumInput() int {
 }
 
 func (stmt *stmt) CheckNamedValue(nv *driver.NamedValue) (err error) {
-	return nil // may be extend
+	v, err := driver.DefaultParameterConverter.ConvertValue(nv.Value)
+	if err != nil {
+		return err
+	}
+	nv.Value = v
+	return nil
 }
 
 func (stmt *stmt) Exec(args []driver.Value) (driver.Result, error) {

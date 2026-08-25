@@ -14,7 +14,7 @@ import (
 )
 
 type tupleResponse struct {
-	sqType constants.ProtocolType
+	sqType constants.SQLCommandType
 }
 
 func NewTupleResp() *tupleResponse {

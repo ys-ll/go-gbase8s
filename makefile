@@ -113,6 +113,28 @@ test-integration-race: ## 集成测试 + 竞态检测
 	$(GO) test -tags integration -race $(GOFLAGS) ./...
 	@echo "$(GREEN)✔ 集成竞态检测完成$(RESET)"
 
+# ---------- 测试（压力） ----------
+.PHONY: stress
+stress: ## 运行压力测试场景（需设置 GBASE_* 环境变量）
+	@echo "$(YELLOW)► 运行压力测试...$(RESET)"
+	GBASE_DSN=$(GBASE_DSN) \
+	$(GO) test -tags "integration stress" -v -run "^TestStress" -timeout 20m $(GOFLAGS) ./...
+	@echo "$(GREEN)✔ 压力测试完成$(RESET)"
+
+.PHONY: stress-soak
+stress-soak: ## 运行长时间稳定性压测（默认跳过，需显式触发）
+	@echo "$(YELLOW)► 运行长稳压测（30分钟）...$(RESET)"
+	GBASE_DSN=$(GBASE_DSN) \
+	$(GO) test -tags "integration stress"-v -run "^TestStress_Soak" -short=false -timeout 40m $(GOFLAGS) ./...
+	@echo "$(GREEN)✔ 长稳压测完成$(RESET)"
+
+.PHONY: bench-stress
+bench-stress: ## 运行压测专属 Benchmark（依赖真实DB，需设置 GBASE_* 环境变量）
+	@echo "$(YELLOW)► 运行压测 Benchmark...$(RESET)"
+	GBASE_DSN=$(GBASE_DSN) \
+	$(GO) test -tags "integration stress" -bench=. -benchmem -run=^$$ -cpu=1,8,32,64 -timeout 15m $(GOFLAGS) ./...
+	@echo "$(GREEN)✔ 压测 Benchmark完成$(RESET)"
+
 # ---------- 覆盖率 ----------
 .PHONY: cover
 cover: ## 单元测试覆盖率报告

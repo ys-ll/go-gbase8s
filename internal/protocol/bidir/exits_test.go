@@ -13,7 +13,7 @@ import (
 func TestNewExit(t *testing.T) {
 	tests := []struct {
 		name           string
-		expectedSQType constants.ProtocolType
+		expectedSQType constants.SQLCommandType
 		expectNil      bool
 	}{
 		{

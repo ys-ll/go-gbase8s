@@ -10,6 +10,7 @@ import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/transport"
+	"gitee.com/GBase8s/go-gbase8s/internal/typeconv"
 	"gitee.com/GBase8s/go-gbase8s/internal/util"
 )
 
@@ -27,13 +28,7 @@ func (d *insertDoneResponse) DecodeMsg(conn transport.Transport) (*protocol.Inse
 		return nil, util.WrapError("decode_insert_done", util.KindIO, "failed to read insert done response data", err)
 	}
 
-	sign := binary.BigEndian.Uint16(buf[0:2])
-	low := binary.BigEndian.Uint32(buf[2:6])
-	high := binary.BigEndian.Uint32(buf[6:10])
-	int8val := int64((uint64(high) << 32) | uint64(low))
-	if sign != 1 {
-		int8val = -int64(int8val)
-	}
+	int8val, _ := typeconv.DecodeInt8(buf[0:10])
 
 	resp := &protocol.InsertDoneResponse{
 		SqType:      constants.SQ_INSERTDONE,

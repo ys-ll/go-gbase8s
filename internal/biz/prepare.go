@@ -6,6 +6,7 @@ package biz
 
 import (
 	"regexp"
+	"strings"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
@@ -68,10 +69,21 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 	return
 }
 
+// todo 效率问题
+// func countSQLPlaceholders(sql string) uint16 {
+// 	reString := regexp.MustCompile(`'(?:''|[^'])*'|"(?:[^"]|"""|\\")*"`) // 去掉字符串字面量里的问号，以免干扰统计
+// 	sqlNoString := reString.ReplaceAllString(sql, "")                    // 删除引号内问号
+// 	re := regexp.MustCompile(`\?`)                                       // 匹配 ?
+// 	matches := re.FindAllStringIndex(sqlNoString, -1)
+// 	return uint16(len(matches))
+// }
+
+var (
+	// 匹配字符串字面量('...'和"..."），用于剥离引号内的问号，避免误判为占位符
+	sqlStringLiteralRe = regexp.MustCompile(`'(?:''|[^'])*'|"(?:[^"]|"""|\\")*"`)
+)
+
 func countSQLPlaceholders(sql string) uint16 {
-	reString := regexp.MustCompile(`'(?:''|[^'])*'|"(?:[^"]|"""|\\")*"`) // 去掉字符串字面量里的问号，以免干扰统计
-	sqlNoString := reString.ReplaceAllString(sql, "")                    // 删除引号内问号
-	re := regexp.MustCompile(`\?`)                                       // 匹配 ?
-	matches := re.FindAllStringIndex(sqlNoString, -1)
-	return uint16(len(matches))
+	sqlNoString := sqlStringLiteralRe.ReplaceAllString(sql, "") // 删除引号内问号，避免干扰统计
+	return uint16(strings.Count(sqlNoString, "?"))
 }

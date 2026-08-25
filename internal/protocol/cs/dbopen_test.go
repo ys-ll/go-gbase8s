@@ -27,7 +27,7 @@ func TestNewDBOpenMsg(t *testing.T) {
 		t.Fatalf("unexpected dbname: %s", msg.dbname)
 	}
 
-	if msg.exclusive != NOTEXCLUSIVE {
+	if msg.exclusive != notExclusive {
 		t.Fatalf("unexpected exclusive: %d", msg.exclusive)
 	}
 }
@@ -37,7 +37,7 @@ func TestDBOpenMessageEncodeMsg(t *testing.T) {
 	msg := &dbOpenMessage{
 		sqType:    constants.SQ_DBOPEN,
 		dbname:    "demo",
-		exclusive: EXCLUSIVE,
+		exclusive: exclusive,
 	}
 
 	data, err := msg.EncodeMsg()
@@ -69,7 +69,7 @@ func TestDBOpenMessageEncodeMsg(t *testing.T) {
 
 	exclusive := binary.BigEndian.Uint16(data[len(data)-2:])
 
-	if exclusive != uint16(EXCLUSIVE) {
+	if exclusive != uint16(exclusive) {
 		t.Fatalf("unexpected exclusive: %d", exclusive)
 	}
 }
@@ -79,7 +79,7 @@ func TestDBOpenMessagePacketAttributes(t *testing.T) {
 	msg := &dbOpenMessage{
 		sqType:    constants.SQ_DBOPEN,
 		dbname:    "mydb",
-		exclusive: EXCLUSIVE,
+		exclusive: exclusive,
 	}
 
 	name, attrs := msg.PacketAttributes()
@@ -104,7 +104,7 @@ func TestDBOpenMessagePacketAttributes(t *testing.T) {
 		t.Fatalf("unexpected key: %s", attrs[1].Key)
 	}
 
-	if attrs[1].Value != EXCLUSIVE {
+	if attrs[1].Value != exclusive {
 		t.Fatalf("unexpected exclusive value: %v", attrs[1].Value)
 	}
 }

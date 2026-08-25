@@ -7,6 +7,7 @@ package cs
 import (
 	"bytes"
 	"fmt"
+	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/parser"
@@ -17,19 +18,21 @@ import (
 )
 
 type bindMessage struct {
-	sqType       constants.ProtocolType
+	sqType       constants.SQLCommandType
 	idesc        *protocol.IdescResponse
 	shCnt        uint16
 	args         []any
-	callbackFunc parser.LoWorkFunc
+	loc          *time.Location
+	callbackFunc parser.LoEncodeFunc
 }
 
-func NewBindMsg(args []any, idesc *protocol.IdescResponse, callbackFunc parser.LoWorkFunc) *bindMessage {
+func NewBindMsg(args []any, idesc *protocol.IdescResponse, loc *time.Location, callbackFunc parser.LoEncodeFunc) *bindMessage {
 	return &bindMessage{
 		sqType:       constants.SQ_BIND,
 		shCnt:        uint16(len(args)),
 		args:         args,
 		idesc:        idesc,
+		loc:          loc,
 		callbackFunc: callbackFunc,
 	}
 }
@@ -61,7 +64,7 @@ func (b *bindMessage) printValues(buf *bytes.Buffer) error {
 	}
 
 	for i := 0; i < int(b.shCnt); i++ {
-		err := parser.InputField(buf, b.args[i], b.idesc.Fields[i], b.callbackFunc)
+		err := parser.InputField(buf, b.args[i], b.idesc.Fields[i], b.loc, b.callbackFunc)
 		if err != nil {
 			return op.Wrap(util.KindInternal, fmt.Sprintf("failed to encode parameter %d", i), err)
 		}
@@ -73,18 +76,18 @@ func (b *bindMessage) PacketAttributes() (string, []transport.PacketAttribute) {
 	if b.shCnt != 0 {
 		var fieldAttrs []transport.PacketAttribute
 		for i, field := range b.idesc.Fields {
-			tmpData := []transport.PacketAttribute{
-				{Key: "Type", Value: typeconv.TypeNameNullStr(field.SqlType)},
-				{Key: "Data", Value: util.TruncateAny(b.args[i], 8)},
+			bindData := []transport.PacketAttribute{
+				{Key: "Type", Value: typeconv.FormatTypeNullable(field.SqlType)},
+				{Key: "Data", Value: util.LogTruncateValue(b.args[i], 8)},
 			}
 			if field.ExtInfo.ExtID != 0 {
-				tmpData = append(tmpData, []transport.PacketAttribute{
+				bindData = append(bindData, []transport.PacketAttribute{
 					{Key: "ExtType", Value: field.ExtInfo.ExtTypeName},
 				}...)
 			}
 			fieldAttrs = append(fieldAttrs, transport.PacketAttribute{
 				Key:   fmt.Sprintf("%d) Field", i),
-				Value: tmpData,
+				Value: bindData,
 			})
 		}
 		return b.sqType.String(), []transport.PacketAttribute{

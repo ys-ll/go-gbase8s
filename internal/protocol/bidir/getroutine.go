@@ -15,7 +15,7 @@ import (
 )
 
 type getroutine struct {
-	sqType     constants.ProtocolType
+	sqType     constants.SQLCommandType
 	signature  string
 	sendFparam bool
 }
@@ -63,8 +63,8 @@ func (g *getroutineResponse) DecodeMsg(conn transport.Transport) (*protocol.Getr
 	}
 	handler := binary.BigEndian.Uint32(handlerByte)
 	resp := &protocol.GetroutineResponse{
-		SqType:  constants.SQ_GETROUTINE,
-		Handler: handler,
+		SqType:    constants.SQ_GETROUTINE,
+		HandlerID: handler,
 	}
 	return resp, nil
 }

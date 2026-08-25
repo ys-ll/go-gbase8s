@@ -5,6 +5,9 @@
 package biz
 
 import (
+	"time"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/parser"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
@@ -15,24 +18,26 @@ import (
 type Execute struct {
 	executor    PipeExecutor
 	op          util.ErrCtx
-	LargeWriter func(string) ([]byte, error)
+	LargeWriter parser.LoEncodeFunc
+	loc         *time.Location
 }
 
-func NewExecute(conn transport.Transport, writer func(string) ([]byte, error)) *Execute {
+func NewExecute(conn transport.Transport, loWriter parser.LoEncodeFunc) *Execute {
 	return &Execute{
 		executor:    NewPipeline(conn),
-		LargeWriter: writer,
+		LargeWriter: loWriter,
 		op:          util.Op("execute_handle"),
+		loc:         conn.Location(),
 	}
 }
 
 func (e *Execute) Handle(stmtID uint16, desc *protocol.IdescResponse, args []any) (affectedRow int64, insertId int64, err error) {
-	cbackFunc := func(str string) ([]byte, error) {
+	callbackFunc := func(str string) ([]byte, error) {
 		return e.LargeWriter(str)
 	}
 	resp, err := e.executor.Execute(
 		cs.NewIdMsg(stmtID),
-		cs.NewBindMsg(args, desc, cbackFunc),
+		cs.NewBindMsg(args, desc, e.loc, callbackFunc),
 		cs.NewBBindMsg(args, desc),
 		cs.NewExecuteMsg(),
 		bidir.NewEof(),

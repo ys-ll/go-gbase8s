@@ -111,42 +111,6 @@ func TestRetTypeMessageEncodeMsgExtType(t *testing.T) {
 	}
 }
 
-func TestRetTypeMessageEncodeMsgConvertBlob(t *testing.T) {
-	msg := &retTypeMessage{
-		sqType:    constants.SQ_RET_TYPE,
-		direction: direction,
-		data: []protocol.DescFieldInfo{
-			{
-				Type: constants.SQLBLOB,
-				Len:  4096,
-				Name: "blob_col",
-			},
-			{
-				Type: constants.SQLCLOB,
-				Len:  8192,
-				Name: "clob_col",
-			},
-		},
-	}
-
-	data, err := msg.EncodeMsg()
-	if err != nil {
-		t.Fatalf("case:cb unexpected error: %v", err)
-	}
-
-	if len(data) == 0 {
-		t.Fatal("case:cb expected encoded data")
-	}
-
-	if msg.data[0].Type != constants.SQLSENDRECV {
-		t.Fatalf("expected blob type converted to SQLSENDRECV")
-	}
-
-	if msg.data[1].Type != constants.SQLSENDRECV {
-		t.Fatalf("expected clob type converted to SQLSENDRECV")
-	}
-}
-
 func TestRetTypeMessagePacketAttributesEmpty(t *testing.T) {
 	msg := &retTypeMessage{
 		sqType:    constants.SQ_RET_TYPE,

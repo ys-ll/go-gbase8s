@@ -13,7 +13,7 @@ import (
 )
 
 type fetchBlobMessage struct {
-	sqType       constants.ProtocolType
+	sqType       constants.SQLCommandType
 	headerBuffer []byte
 }
 

@@ -55,10 +55,10 @@ func TestSLEncodeReq(t *testing.T) {
 				)
 			}
 
-			if msg[3] != SL_RESTORE {
+			if msg[3] != slRestore {
 				t.Fatalf(
 					"expected SL_RESTORE %d, got %d",
-					SL_RESTORE,
+					slRestore,
 					msg[3],
 				)
 			}

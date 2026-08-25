@@ -267,7 +267,7 @@ func (c *connection) ResetSession(ctx context.Context) error {
 }
 
 func (c *connection) IsValid() bool {
-	return !c.closed.Load()
+	return !c.closed.Load() && !c.IsClosed()
 }
 
 func (c *connection) connectWithContext(ctx context.Context) error {
@@ -279,11 +279,12 @@ func (c *connection) connectWithContext(ctx context.Context) error {
 	}
 
 	t, err := transport.Dial(tmctx, defaultNetwork, c.cfg.Addr, transport.Options{
-		KeepAlive: defaultKeepAlive,
-		// TLSConfig:    c.cfg.TLSConfig, // todo 如果以后要支持TLS,这里传进去就行
+		KeepAlive:    defaultKeepAlive,
+		TLSConfig:    c.cfg.TLSConfig, // todo 如果以后要支持TLS,这里传进去就行
 		WireTrace:    c.cfg.WireTrace,
 		ReadTimeout:  c.cfg.ReadTimeout,
 		WriteTimeout: c.cfg.WriteTimeout,
+		Location:     c.cfg.Loc,
 	})
 	if err != nil {
 		return fmt.Errorf("connect database at %s failed: %w", c.cfg.Addr, err)
@@ -296,6 +297,7 @@ func (c *connection) connectWithContext(ctx context.Context) error {
 		c.discard()
 		return err
 	}
+	defer c.stopWatching() // 新增：用defer，确保函数任何返回路径都会清理watching状态
 
 	if err = connASFHandle(c); err != nil {
 		c.discard()

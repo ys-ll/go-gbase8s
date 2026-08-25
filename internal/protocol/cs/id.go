@@ -13,7 +13,7 @@ import (
 )
 
 type idMessage struct {
-	sqType constants.ProtocolType
+	sqType constants.SQLCommandType
 	stmtId uint16
 }
 

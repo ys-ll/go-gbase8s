@@ -66,7 +66,7 @@ func TestInsertDoneResponseDecodeMsg(t *testing.T) {
 				buf := make([]byte, 18)
 
 				// sign != 1
-				binary.BigEndian.PutUint16(buf[0:2], 0)
+				binary.BigEndian.PutUint16(buf[0:2], 0xFFFF)
 
 				// low
 				binary.BigEndian.PutUint32(buf[2:6], 123)

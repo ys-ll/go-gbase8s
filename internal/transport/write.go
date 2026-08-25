@@ -7,6 +7,8 @@ package transport
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
+	"math"
 )
 
 const nullByte byte = 0x00
@@ -38,11 +40,6 @@ func WriteLong(buf *bytes.Buffer, v int64) error {
 func WriteInt64AsGbInt8(buf *bytes.Buffer, value int64) error {
 	var sign int16
 	var data0, data1 uint32
-	// if value == 0 { // 符号：0 = NULL，1 = 正数，-1 = 负数
-	// 	sign = 0
-	// 	data0 = 0
-	// 	data1 = 0
-	// } else
 	if value >= 0 {
 		sign = 1
 		unsignedVal := uint64(value)
@@ -75,6 +72,9 @@ func WriteBytes(buf *bytes.Buffer, v []byte) (int, error) {
 }
 
 func WriteFixedStr(buf *bytes.Buffer, s string, fixedLen int) error {
+	if fixedLen < 0 {
+		return fmt.Errorf("WriteFixedStr: negative fixedLen %d", fixedLen)
+	}
 	data := make([]byte, fixedLen)
 	copy(data, s)
 	_, err := buf.Write(data)
@@ -84,6 +84,9 @@ func WriteFixedStr(buf *bytes.Buffer, s string, fixedLen int) error {
 func WriteCLenStyleStr(buf *bytes.Buffer, s string) error {
 	data := []byte(s)
 	data = append(data, nullByte)
+	if len(data) > math.MaxUint16 {
+		return fmt.Errorf("WriteCLenStyleStr: encoded length %d exceeds uint16 max", len(data))
+	}
 	if err := WriteUShort(buf, uint16(len(data))); err != nil {
 		return err
 	}
@@ -103,10 +106,16 @@ func writePadLenAndBlkStr(buf *bytes.Buffer, s string, isBig bool) error {
 	data := []byte(s)
 	originLen := len(data)
 	if isBig {
+		if originLen > math.MaxUint32 {
+			return fmt.Errorf("writePadLenAndBlkStr: length %d exceeds uint32 max", originLen)
+		}
 		if err := WriteUInt(buf, uint32(originLen)); err != nil {
 			return err
 		}
 	} else {
+		if originLen > math.MaxUint16 {
+			return fmt.Errorf("writePadLenAndBlkStr: length %d exceeds uint16 max", originLen)
+		}
 		if err := WriteUShort(buf, uint16(originLen)); err != nil {
 			return err
 		}

@@ -40,8 +40,8 @@ var (
 
 	rowsParseField = parser.ParseField
 
-	rowsLargeData = func(conn *connection, b []byte) ([]byte, error) {
-		return biz.NewLargeData(conn).HandleReadData(b)
+	rowsLargeObject = func(conn *connection, b []byte) ([]byte, error) {
+		return biz.NewLargeObject(conn).HandleReadData(b)
 	}
 )
 
@@ -145,29 +145,33 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 		index  int
 		header []byte
 	}
-	var tmpBlob []blobStruct
+	var textReqList []blobStruct
 	var val driver.Value
 	var blobHeader []byte
 	offset := 0
 	parseTime := r.conn.cfg.ParseTime
-	cbackFunc := func(b []byte) ([]byte, error) {
-		return rowsLargeData(r.conn, b)
+	loc := r.conn.cfg.Loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	callbackFunc := func(b []byte) ([]byte, error) {
+		return rowsLargeObject(r.conn, b)
 	}
 	for i, field := range fields {
 		if offset >= len(rawData) {
 			return fmt.Errorf("%w at column %d (offset:%d, len:%d)", ErrUnexpectedEndOfTuple, i, offset, len(rawData))
 		}
-		offset, val, blobHeader, err = rowsParseField(rawData, field, offset, cbackFunc, parseTime)
+		offset, val, blobHeader, err = rowsParseField(rawData, field, offset, callbackFunc, parseTime, loc)
 		if err != nil {
 			return r.conn.markBadConn(err)
 		}
 		if len(blobHeader) > 0 {
-			tmpBlob = append(tmpBlob, blobStruct{index: i, header: blobHeader})
+			textReqList = append(textReqList, blobStruct{index: i, header: blobHeader})
 		}
 		dest[i] = val
 	}
 
-	for _, blobx := range tmpBlob {
+	for _, blobx := range textReqList {
 		data, err := rowsFetchBlob(r.conn, r.sid, blobx.header)
 		if err != nil {
 			return r.conn.markBadConn(err)
@@ -177,47 +181,55 @@ func (r *rows) parseTuple(rawData []byte, dest []driver.Value) (err error) {
 	return nil
 }
 
-func (r *rows) ColumnTypeDatabaseTypeName(i int) string {
+func (r *rows) field(i int) (*protocol.DescFieldInfo, bool) {
 	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
-		return ""
+		return nil, false
 	}
+	return &r.desc.Fields[i], true
+}
 
-	typeName, _ := typeconv.TypeNameAndNullable(r.desc.Fields[i].Type)
-	return typeName
+func (r *rows) typeName(i int) (name string, ok bool) {
+	f, exists := r.field(i)
+	if !exists {
+		return "", false
+	}
+	name, _ = typeconv.DescribeType(f.Type)
+	return name, true
+}
+
+func (r *rows) ColumnTypeDatabaseTypeName(i int) string {
+	name, _ := r.typeName(i)
+	return name
 }
 
 func (r *rows) ColumnTypeLength(i int) (length int64, ok bool) {
-	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+	f, exists := r.field(i)
+	if !exists {
 		return 0, false
 	}
-
-	return int64(r.desc.Fields[i].Len), true
+	return int64(f.Len), true
 }
 
 func (r *rows) ColumnTypeNullable(i int) (nullable, ok bool) {
-	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+	f, exists := r.field(i)
+	if !exists {
 		return false, false
 	}
-
-	_, nullable = typeconv.TypeNameAndNullable(r.desc.Fields[i].Type)
+	_, nullable = typeconv.DescribeType(f.Type)
 	return nullable, true
 }
 
 func (r *rows) ColumnTypePrecisionScale(i int) (precision, scale int64, ok bool) {
-	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+	f, exists := r.field(i)
+	if !exists {
 		return 0, 0, false
 	}
-
-	switch r.ColumnTypeDatabaseTypeName(i) {
-	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
-		_, precision, scale := typeconv.GetDecimalLength(int(r.desc.Fields[i].Len))
-		return int64(precision), int64(scale), true
-	}
-	return 0, 0, false
+	return typeconv.DecodeDecimalPrecisionScale(f.Type, uint16(f.Len))
 }
 
 func (r *rows) ColumnTypeScanType(i int) reflect.Type {
-	if r.desc == nil || i < 0 || i >= len(r.desc.Fields) {
+	f, exists := r.field(i)
+	if !exists {
 		return reflect.TypeOf(nil)
 	}
 
@@ -225,23 +237,8 @@ func (r *rows) ColumnTypeScanType(i int) reflect.Type {
 	if r.conn != nil && r.conn.cfg != nil {
 		parseTime = r.conn.cfg.ParseTime
 	}
-	switch r.ColumnTypeDatabaseTypeName(i) {
-	case TypeChar, TypeNChar, TypeVarChar, TypeVarChar2, TypeNVarChar, TypeNVarChar2, TypeLVarChar, TypeText, TypeJSON:
-		return reflect.TypeOf("")
-	case TypeSmallInt, TypeInteger, TypeInt, TypeBigInt, TypeInt8, TypeBigSerial, TypeSerial8, TypeSerial:
-		return reflect.TypeOf(int64(0))
-	case TypeSmallFloat, TypeFloat, TypeDouble, TypeDecimal, TypeMoney:
-		return reflect.TypeOf(float64(0))
-	case TypeDate, TypeDateTime, TypeInterval:
-		if parseTime {
-			return reflect.TypeOf(time.Time{})
-		}
-		return reflect.TypeOf("")
-	case TypeBool:
-		return reflect.TypeOf(false)
-	default: // "BYTES", BLOB CLOB
-		return reflect.TypeOf([]byte{})
-	}
+
+	return typeconv.ResolveScanType(f.Type, parseTime)
 }
 
 func (r *rows) HasNextResultSet() (b bool) {

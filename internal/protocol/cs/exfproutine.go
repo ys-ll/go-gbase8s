@@ -13,7 +13,7 @@ import (
 )
 
 type exfproutineMessage struct {
-	sqType     constants.ProtocolType
+	sqType     constants.SQLCommandType
 	handler    uint32
 	numBind    uint16
 	sendFparam bool

@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"testing"
+	"time"
 )
 
 type mockTransport struct {
@@ -26,6 +27,8 @@ func (m *mockTransport) Unread(b []byte) error       { return nil }
 func (m *mockTransport) ReadN(n int) ([]byte, error) {
 	return m.readNFunc(n)
 }
+func (m *mockTransport) Location() *time.Location { return time.UTC }
+func (m *mockTransport) IsClosed() bool           { return false }
 
 func TestNewBlobResp(t *testing.T) {
 	resp := NewBlobResp()

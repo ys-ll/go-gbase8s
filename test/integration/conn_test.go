@@ -8,40 +8,11 @@ package gbase8s_test
 
 import (
 	"database/sql"
-	"fmt"
 	"net/url"
-	"os"
 	"testing"
 
 	"gitee.com/GBase8s/go-gbase8s"
 )
-
-var (
-	testQuery  = "SELECT tabname FROM systables WHERE tabid = 1"
-	defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9088/c11?PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true", "gbasedbt123") //&wiretrace=true
-	// defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9086/x_my_frame?sqlmode=mysql&PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true", "gbasedbt123")
-	testDSN    string
-	testConfig *gbase8s.Config
-)
-
-func init() {
-	testDSN = os.Getenv("GBASE_DSN")
-	if testDSN == "" {
-		testDSN = defaultDSN
-	}
-
-	// var testConfig = &gbase8s.Config{
-	// 	User:           "gbasedbt",
-	// 	Passwd:         "gbasedbt123",
-	// 	Addr:           "192.168.139.83:9088",
-	// 	DBName:         "c11",
-	// 	Sqlmode:        "oracle",
-	// 	Protocol:       "onsoctcp",
-	// 	GbasedbtServer: "G363_3X2_1_783c8d",
-	// }
-	testConfig = parseDSNToConfig(testDSN)
-
-}
 
 func parseDSNToConfig(dsn string) *gbase8s.Config {
 	u, _ := url.Parse(dsn)
@@ -64,6 +35,7 @@ func parseDSNToConfig(dsn string) *gbase8s.Config {
 func queryCurrentTime(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var now string
+	testQuery := "SELECT tabname FROM systables WHERE tabid = 1"
 	if err := db.QueryRow(testQuery).Scan(&now); err != nil {
 		t.Fatalf("query failed: %v", err)
 	}

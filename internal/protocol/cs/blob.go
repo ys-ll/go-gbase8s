@@ -14,7 +14,7 @@ import (
 )
 
 type blobMessage struct {
-	sqType constants.ProtocolType
+	sqType constants.SQLCommandType
 	data   string
 }
 

@@ -20,7 +20,7 @@ const (
 )
 
 type retTypeMessage struct {
-	sqType    constants.ProtocolType
+	sqType    constants.SQLCommandType
 	data      []protocol.DescFieldInfo
 	direction uint16
 }
@@ -46,22 +46,21 @@ func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 		return nil, op.Wrap(util.KindIO, "failed to write data length", err)
 	}
 
-	for i, v := range r.data {
-		sqtype := uint16(typeconv.UdtConv(int(v.Type), v.ExtInfo.ExtID))
-		if sqtype == constants.SQLBLOB || sqtype == constants.SQLCLOB {
-			sqtype = constants.SQLSENDRECV
-			r.data[i].Type = sqtype
-		}
-		if err := transport.WriteUShort(&buf, sqtype); err != nil {
-			return nil, op.Wrap(util.KindIO, "failed to write field type", err)
-		}
-
-		if !typeconv.IsSimpleType(int(v.Type)) {
+	for _, v := range r.data {
+		if v.ExtInfo.ExtID != 0 {
+			vtype := typeconv.SqlTypeNamesExt[uint16(v.ExtInfo.ExtID)]
+			if err := transport.WriteUShort(&buf, vtype); err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to write field type", err)
+			}
 			if err := transport.WritePadLenBlkStr(&buf, v.ExtInfo.OwnerName); err != nil {
 				return nil, op.Wrap(util.KindIO, "failed to write owner name", err)
 			}
 			if err := transport.WritePadLenBlkStr(&buf, v.ExtInfo.ExtTypeName); err != nil {
 				return nil, op.Wrap(util.KindIO, "failed to write ext type name", err)
+			}
+		} else {
+			if err := transport.WriteUShort(&buf, v.Type); err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to write field type", err)
 			}
 		}
 
@@ -76,18 +75,18 @@ func (r *retTypeMessage) EncodeMsg() ([]byte, error) {
 func (r *retTypeMessage) PacketAttributes() (string, []transport.PacketAttribute) {
 	var fieldAttrs []transport.PacketAttribute
 	for i, field := range r.data {
-		tmpData := []transport.PacketAttribute{
-			{Key: "Type", Value: typeconv.TypeNameNullStr(field.Type)},
+		retData := []transport.PacketAttribute{
+			{Key: "Type", Value: typeconv.FormatTypeNullable(field.Type)},
 			{Key: "Len", Value: field.Len},
 		}
 		if field.ExtInfo.ExtID != 0 {
-			tmpData = append(tmpData, []transport.PacketAttribute{
+			retData = append(retData, []transport.PacketAttribute{
 				{Key: "ExtTypeName", Value: field.ExtInfo.ExtTypeName},
 			}...)
 		}
 		fieldAttrs = append(fieldAttrs, transport.PacketAttribute{
 			Key:   fmt.Sprintf("%d) Field '%s'", i, field.Name),
-			Value: tmpData,
+			Value: retData,
 		})
 	}
 	return r.sqType.String(), []transport.PacketAttribute{

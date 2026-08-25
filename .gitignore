@@ -3,3 +3,5 @@ vendor/
 coverage
 gbase8s_trace*
 cmd
+issues
+*.out

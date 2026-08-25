@@ -31,10 +31,10 @@ func (p *Ping) Handle() error {
 	const pingMsg = "SELECT 1 FROM systables WHERE tabid = 1"
 	res, err := p.Query.Handle(pingMsg)
 	if err != nil {
-		p.op.Wrap(util.KindProtocol, "ping write failed", err)
+		return p.op.Wrap(util.KindProtocol, "ping write failed", err)
 	}
 
-	if len(res) == 1 && int(binary.BigEndian.Uint32(res[0])) == 1 {
+	if len(res) == 1 && len(res[0]) >= 4 && int(binary.BigEndian.Uint32(res[0])) == 1 {
 		return nil
 	}
 	return p.op.New(util.KindTypeMismatch, "ping get data failed")

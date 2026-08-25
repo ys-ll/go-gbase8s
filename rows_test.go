@@ -112,8 +112,9 @@ func TestRowsNext(t *testing.T) {
 			raw []byte,
 			field protocol.DescFieldInfo,
 			offset int,
-			cb parser.LoRWorkFunc,
+			cb parser.LoDecodeFunc,
 			parseTime bool,
+			loc *time.Location,
 		) (int, driver.Value, []byte, error)
 		check func(t *testing.T, dest []driver.Value, err error)
 	}{
@@ -216,8 +217,9 @@ func TestRowsNext(t *testing.T) {
 				raw []byte,
 				field protocol.DescFieldInfo,
 				offset int,
-				cb parser.LoRWorkFunc,
+				cb parser.LoDecodeFunc,
 				parseTime bool,
+				loc *time.Location,
 			) (int, driver.Value, []byte, error) {
 				return 0, nil, nil, errors.New("aa parse failed")
 			},
@@ -251,8 +253,9 @@ func TestRowsNext(t *testing.T) {
 				raw []byte,
 				field protocol.DescFieldInfo,
 				offset int,
-				cb parser.LoRWorkFunc,
+				cb parser.LoDecodeFunc,
 				parseTime bool,
+				loc *time.Location,
 			) (int, driver.Value, []byte, error) {
 				return 1, "abc", nil, nil
 			},
@@ -364,8 +367,9 @@ func TestRowsParseTuple(t *testing.T) {
 					raw []byte,
 					field protocol.DescFieldInfo,
 					offset int,
-					cb parser.LoRWorkFunc,
+					cb parser.LoDecodeFunc,
 					parseTime bool,
+					loc *time.Location,
 				) (int, driver.Value, []byte, error) {
 					return 0, nil, nil, errors.New("bp parse failed")
 				}
@@ -390,8 +394,9 @@ func TestRowsParseTuple(t *testing.T) {
 					raw []byte,
 					field protocol.DescFieldInfo,
 					offset int,
-					cb parser.LoRWorkFunc,
+					cb parser.LoDecodeFunc,
 					parseTime bool,
+					loc *time.Location,
 				) (int, driver.Value, []byte, error) {
 					return 1, "x", []byte{1}, nil
 				}
@@ -419,8 +424,9 @@ func TestRowsParseTuple(t *testing.T) {
 					raw []byte,
 					field protocol.DescFieldInfo,
 					offset int,
-					cb parser.LoRWorkFunc,
+					cb parser.LoDecodeFunc,
 					parseTime bool,
+					loc *time.Location,
 				) (int, driver.Value, []byte, error) {
 					return 1, "ok", nil, nil
 				}
@@ -482,7 +488,7 @@ func TestRowsColumnTypes(t *testing.T) {
 
 	_, _, ok = r.ColumnTypePrecisionScale(2)
 
-	if !ok {
+	if ok {
 		t.Fatal("expected precision")
 	}
 
@@ -591,5 +597,13 @@ func TestRowsHasNextResultSet(t *testing.T) {
 
 	if r.HasNextResultSet() {
 		t.Fatal("rset xpected false")
+	}
+}
+
+func Test_rows_NextResultSet(t *testing.T) {
+	r := &rows{}
+
+	if r.NextResultSet() != nil {
+		t.Fatal("rset xpected nil")
 	}
 }

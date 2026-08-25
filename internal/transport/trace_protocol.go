@@ -13,11 +13,12 @@ import (
 	"time"
 )
 
+const traceFileNameFmt = "gbase8s_trace_%s.log"
+
 var (
-	traceFileName = "gbase8s_trace_%s.log"
-	traceEnabled  bool
-	traceFile     *os.File
-	traceMu       sync.Mutex
+	traceEnabled bool
+	traceFile    *os.File
+	traceMu      sync.Mutex
 
 	traceInitOnce sync.Once
 )
@@ -58,7 +59,7 @@ func initProtocolTrace() {
 		return
 	}
 
-	fullPath := filepath.Join(logDir, fmt.Sprintf(traceFileName, time.Now().Format("20060102150405")))
+	fullPath := filepath.Join(logDir, fmt.Sprintf(traceFileNameFmt, time.Now().Format("20060102150405")))
 	f, err := os.Create(fullPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to create trace file %s: %v\n", fullPath, err)
@@ -121,6 +122,7 @@ func (l *protocolTrace) logAttributesWithIndent(attrs []PacketAttribute, current
 	if len(attrs) == 0 {
 		return
 	}
+	const maxKeyWidth = 20
 
 	maxKeyLen := 0
 	for _, a := range attrs {
@@ -130,8 +132,8 @@ func (l *protocolTrace) logAttributesWithIndent(attrs []PacketAttribute, current
 			}
 		}
 	}
-	if maxKeyLen > 20 {
-		maxKeyLen = 20
+	if maxKeyLen > maxKeyWidth {
+		maxKeyLen = maxKeyWidth
 	}
 
 	for _, a := range attrs {

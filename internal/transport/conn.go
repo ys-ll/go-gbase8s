@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,12 +17,15 @@ import (
 )
 
 type conn struct {
-	mu           sync.Mutex
+	ioMu         sync.Mutex // 保护 reader/unread，读写共用
+	stateMu      sync.Mutex // 只保护 netConn 指针与 closed 标志
 	netConn      net.Conn
 	reader       *bufio.Reader
 	unread       []byte
 	readTimeout  time.Duration
 	writeTimeout time.Duration
+	loc          *time.Location
+	closed       bool
 }
 
 type Options struct {
@@ -30,9 +34,11 @@ type Options struct {
 	WireTrace    bool
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
+	Location     *time.Location
 }
 
-// Dial 建立连接并返回一个 Transport,TLS/日志包装都在这里内部完成,调用方完全不感知
+var ErrConnClosed = errors.New("transport: connection is closed")
+
 func Dial(ctx context.Context, network, addr string, opts Options) (Transport, error) {
 	netConn, err := (&net.Dialer{KeepAlive: opts.KeepAlive}).DialContext(ctx, network, addr)
 	if err != nil {
@@ -40,8 +46,12 @@ func Dial(ctx context.Context, network, addr string, opts Options) (Transport, e
 	}
 
 	if opts.TLSConfig != nil {
-		netConn = tls.Client(netConn, opts.TLSConfig)
-		// 如果需要,这里做 tls握手: netConn.(*tls.Conn).HandshakeContext(ctx)
+		tlsConn := tls.Client(netConn, opts.TLSConfig)
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
+			_ = netConn.Close()
+			return nil, fmt.Errorf("tls handshake with %s: %w", addr, err)
+		}
+		netConn = tlsConn
 	}
 
 	if opts.WireTrace {
@@ -53,20 +63,36 @@ func Dial(ctx context.Context, network, addr string, opts Options) (Transport, e
 		reader:       bufio.NewReader(netConn),
 		readTimeout:  opts.ReadTimeout,
 		writeTimeout: opts.WriteTimeout,
+		loc:          opts.Location,
 	}, nil
 }
 
+// getConn 返回当前 netConn，若已关闭则返回 ErrConnClosed。
+func (c *conn) getConn() (net.Conn, error) {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	if c.closed {
+		return nil, ErrConnClosed
+	}
+	return c.netConn, nil
+}
+
 func (c *conn) WriteMessage(msg []byte) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	nc, err := c.getConn()
+	if err != nil {
+		return err
+	}
+
+	c.ioMu.Lock()
+	defer c.ioMu.Unlock()
 
 	if c.writeTimeout != 0 {
-		if err := c.netConn.SetWriteDeadline(time.Now().Add(c.writeTimeout)); err != nil {
+		if err := nc.SetWriteDeadline(time.Now().Add(c.writeTimeout)); err != nil {
 			return fmt.Errorf("failed to set write deadline: %w", err)
 		}
 	}
 
-	if _, err := c.netConn.Write(msg); err != nil {
+	if _, err := nc.Write(msg); err != nil {
 		return fmt.Errorf("failed to write message: %w", err)
 	}
 
@@ -77,11 +103,17 @@ func (c *conn) ReadN(n int) ([]byte, error) {
 	if n <= 0 {
 		return []byte{}, nil
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+
+	nc, err := c.getConn()
+	if err != nil {
+		return nil, err
+	}
+
+	c.ioMu.Lock()
+	defer c.ioMu.Unlock()
 
 	if c.readTimeout != 0 {
-		if err := c.netConn.SetReadDeadline(time.Now().Add(c.readTimeout)); err != nil {
+		if err := nc.SetReadDeadline(time.Now().Add(c.readTimeout)); err != nil {
 			return nil, fmt.Errorf("failed to set read deadline(ReadN): %w", err)
 		}
 	}
@@ -106,24 +138,33 @@ func (c *conn) ReadN(n int) ([]byte, error) {
 
 	return out, nil
 }
-func (c *conn) Close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 
-	if c.netConn == nil {
+// Close 不持有 ioMu，因此即便有 ReadN/WriteMessage 正阻塞在网络 I/O 上，
+// Close 依然能立刻关闭底层 socket，从而让阻塞的调用尽快返回错误。
+func (c *conn) Close() error {
+	c.stateMu.Lock()
+	if c.closed {
+		c.stateMu.Unlock()
 		return nil
 	}
-	err := c.netConn.Close()
+	c.closed = true
+	nc := c.netConn
 	c.netConn = nil
-	return err
+	c.stateMu.Unlock()
+
+	if nc == nil {
+		return nil
+	}
+	return nc.Close()
 }
+
 func (c *conn) Unread(b []byte) error {
 	if len(b) == 0 {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.ioMu.Lock()
+	defer c.ioMu.Unlock()
 
 	newUnread := make([]byte, len(b)+len(c.unread))
 	copy(newUnread, b)
@@ -133,5 +174,15 @@ func (c *conn) Unread(b []byte) error {
 	return nil
 }
 
-// SetDeadline 暴露给上层watcher在取消时调用,用来打断阻塞的Read/Write
-func (c *conn) SetDeadline(t time.Time) error { return c.netConn.SetDeadline(t) }
+func (c *conn) Location() *time.Location {
+	if c == nil || c.loc == nil {
+		return time.UTC
+	}
+	return c.loc
+}
+
+func (c *conn) IsClosed() bool {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	return c.closed
+}

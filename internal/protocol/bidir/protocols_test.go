@@ -18,7 +18,7 @@ import (
 func TestNewProtocols(t *testing.T) {
 	tests := []struct {
 		name           string
-		expectedSQType constants.ProtocolType
+		expectedSQType constants.SQLCommandType
 		expectNil      bool
 	}{
 		{
@@ -125,7 +125,7 @@ func TestProtocolsDecodeMsg(t *testing.T) {
 	tests := []struct {
 		name           string
 		conn           *mockTransportWithData
-		expectedSqType constants.ProtocolType
+		expectedSqType constants.SQLCommandType
 		expectedLen    uint16
 		expectedData   []byte
 		expectErr      bool

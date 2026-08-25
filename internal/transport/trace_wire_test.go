@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 )
 
 type mockNetConn struct {
@@ -312,4 +314,46 @@ func captureStdout(fn func()) string {
 	_, _ = io.Copy(&buf, r)
 
 	return buf.String()
+}
+
+// TestsqlCommandNameFromBytes 覆盖：nil 数据、长度不足、以及大端字节序解析的正确性。
+func TestSqlCommandNameFromBytes(t *testing.T) {
+	t.Run("nil data", func(t *testing.T) {
+		if got := sqlCommandNameFromBytes(nil); got != "INCOMPLETE SQTYPE" {
+			t.Errorf("sqlCommandNameFromBytes(nil) = %q, want %q", got, "INCOMPLETE SQTYPE")
+		}
+	})
+
+	t.Run("empty but non-nil data", func(t *testing.T) {
+		if got := sqlCommandNameFromBytes([]byte{}); got != "INVALID DATA" {
+			t.Errorf("sqlCommandNameFromBytes([]byte{}) = %q, want %q", got, "INVALID DATA")
+		}
+	})
+
+	t.Run("single byte is too short", func(t *testing.T) {
+		if got := sqlCommandNameFromBytes([]byte{0x01}); got != "INVALID DATA" {
+			t.Errorf("sqlCommandNameFromBytes([0x01]) = %q, want %q", got, "INVALID DATA")
+		}
+	})
+
+	// 不依赖具体的 SQLCommandType 数值/字符串内容，
+	// 只验证"两字节按大端拼成 uint16 后交给 SQLCommandType.String()"这条链路本身是正确的：
+	// 把预期值也用同一条转换公式独立算出来，交叉核对函数实现是否真的按大端解析。
+	t.Run("big-endian byte parsing matches SQLCommandType.String()", func(t *testing.T) {
+		data := []byte{0x00, 0x05} // 任取一个具体字节组合
+		want := constants.SQLCommandType(uint16(data[0])<<8 | uint16(data[1])).String()
+		got := sqlCommandNameFromBytes(data)
+		if got != want {
+			t.Errorf("sqlCommandNameFromBytes(%v) = %q, want %q", data, got, want)
+		}
+	})
+
+	t.Run("extra trailing bytes are ignored", func(t *testing.T) {
+		data := []byte{0x00, 0x05, 0xFF, 0xFF}
+		want := constants.SQLCommandType(uint16(data[0])<<8 | uint16(data[1])).String()
+		got := sqlCommandNameFromBytes(data)
+		if got != want {
+			t.Errorf("sqlCommandNameFromBytes(%v) = %q, want %q", data, got, want)
+		}
+	})
 }

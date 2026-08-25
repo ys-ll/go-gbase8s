@@ -13,7 +13,7 @@ import (
 )
 
 type nfetchMessage struct {
-	sqType       constants.ProtocolType
+	sqType       constants.SQLCommandType
 	BufferSize   uint32
 	FetchArrSize uint32
 }
@@ -28,7 +28,7 @@ func NewNfetchMsg(tsize uint32) *nfetchMessage {
 	return &nfetchMessage{
 		sqType:       constants.SQ_NFETCH,
 		BufferSize:   bufSize,
-		FetchArrSize: 0,
+		FetchArrSize: 0, // 单条非批量
 	}
 }
 

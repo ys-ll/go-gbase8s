@@ -18,7 +18,7 @@ import (
 const MaxFieldCount = 10000
 
 type idescribeResponse struct {
-	sqType constants.ProtocolType
+	sqType constants.SQLCommandType
 }
 
 func NewIdescribeResp() *idescribeResponse {
@@ -57,7 +57,7 @@ func (d *idescribeResponse) DecodeMsg(conn transport.Transport) (*protocol.Idesc
 				SqlType: binary.BigEndian.Uint16(fieldsBuf),
 			}
 
-			if !typeconv.IsSimpleType(int(resp.Fields[i].SqlType)) {
+			if !typeconv.IsSimpleType(resp.Fields[i].SqlType) {
 				ext, err := getTypeExtInfo(conn)
 				if err != nil {
 					return nil, op.Wrap(util.KindInternal, "failed to get extType info", err)

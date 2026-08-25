@@ -47,5 +47,6 @@ func NewConnector(cfg *Config) (driver.Connector, error) {
 	}
 
 	cfg = cfg.Clone()
+
 	return newConnector(cfg), nil
 }

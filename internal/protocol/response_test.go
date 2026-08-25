@@ -33,8 +33,8 @@ func TestProtocolsResponsePacketAttributes(t *testing.T) {
 func TestGetroutineResponsePacketAttributes(t *testing.T) {
 
 	resp := &GetroutineResponse{
-		SqType:  constants.SQ_GETROUTINE,
-		Handler: 123,
+		SqType:    constants.SQ_GETROUTINE,
+		HandlerID: 123,
 	}
 
 	name, attrs := resp.PacketAttributes()

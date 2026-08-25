@@ -16,7 +16,7 @@ import (
 )
 
 type describeResponse struct {
-	sqType constants.ProtocolType
+	sqType constants.SQLCommandType
 }
 
 func NewDescribeResp() *describeResponse {
@@ -73,7 +73,7 @@ func getPrintFields(conn transport.Transport, fieldCnt uint16, nameTotal uint32)
 			Type:   binary.BigEndian.Uint16(fieldsDescBuf[8:10]),
 		}
 
-		if !typeconv.IsSimpleType(int(resField[i].Type)) {
+		if !typeconv.IsSimpleType(resField[i].Type) {
 			ext, err := getTypeExtInfo(conn)
 			if err != nil {
 				return nil, op.Wrap(util.KindIO, "failed to get extType info", err)

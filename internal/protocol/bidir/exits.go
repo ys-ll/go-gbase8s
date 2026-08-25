@@ -7,16 +7,15 @@ package bidir
 import (
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
-	"gitee.com/GBase8s/go-gbase8s/internal/protocol/base"
 	"gitee.com/GBase8s/go-gbase8s/internal/transport"
 )
 
 type exits struct {
-	base.BaseMessage
+	protocol.BaseMessage
 }
 
 func NewExit() *exits {
-	return &exits{BaseMessage: base.BaseMessage{SQType: constants.SQ_EXIT}}
+	return &exits{BaseMessage: protocol.BaseMessage{SQType: constants.SQ_EXIT}}
 }
 
 func (e *exits) DecodeMsg(conn transport.Transport) (*protocol.NilLogField, error) {

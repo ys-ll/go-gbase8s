@@ -26,7 +26,7 @@ func TestNewBindMsg(t *testing.T) {
 
 	args := []any{123}
 
-	msg := NewBindMsg(args, idesc, nil)
+	msg := NewBindMsg(args, idesc, nil, nil)
 
 	if msg == nil {
 		t.Fatal("expected non nil")

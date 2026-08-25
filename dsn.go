@@ -6,6 +6,7 @@ package gbase8s
 
 import (
 	"bufio"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -40,6 +41,9 @@ type Config struct {
 	// boolean fields
 	ParseTime bool
 	WireTrace bool
+	Loc       *time.Location
+
+	TLSConfig *tls.Config // nil 表示不用 TLS，仅支持gbase8s.NewConnector(cfg); sql.OpenDB(connector)
 }
 
 func NewConfig() *Config {
@@ -50,6 +54,7 @@ func NewConfig() *Config {
 		ReadTimeout:  3 * time.Second,
 		WriteTimeout: 3 * time.Second,
 		ParseTime:    true,
+		Loc:          time.UTC,
 	}
 	return cfg
 }
@@ -141,6 +146,16 @@ func parseParams(cfg *Config, params string) (err error) {
 			if !isBool {
 				return fmt.Errorf("%w: invalid 'parseTime' value %q (expected true/false/1/0)", ErrInvalidDSNParam, value)
 			}
+		case "loc":
+			name, err := url.QueryUnescape(value)
+			if err != nil {
+				return fmt.Errorf("%w: unescape 'loc' failed: %v", ErrInvalidDSNParam, err)
+			}
+			loc, err := time.LoadLocation(name)
+			if err != nil {
+				return fmt.Errorf("invalid loc %q: %w", name, err)
+			}
+			cfg.Loc = loc
 		case "timeout":
 			cfg.Timeout, err = time.ParseDuration(value)
 			if err != nil {
@@ -216,6 +231,9 @@ func (cfg *Config) FormatDSN() string {
 	params := make([]string, 0)
 	if cfg.ParseTime {
 		params = append(params, "parseTime=true")
+	}
+	if cfg.Loc != nil {
+		params = append(params, "loc="+url.QueryEscape(cfg.Loc.String()))
 	}
 	if len(cfg.Sqlmode) > 0 {
 		params = append(params, "sqlmode="+url.QueryEscape(cfg.Sqlmode))

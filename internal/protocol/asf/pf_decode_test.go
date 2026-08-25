@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 )
 
 type mockPdTransport struct {
@@ -24,6 +25,8 @@ func (m *mockPdTransport) ReadFull(buf []byte) error     { return nil }
 func (m *mockPdTransport) Close() error                  { return nil }
 func (m *mockPdTransport) PeekN(n int) ([]byte, error)   { return make([]byte, n), nil }
 func (m *mockPdTransport) Unread(b []byte) error         { return nil }
+func (m *mockPdTransport) Location() *time.Location      { return time.UTC }
+func (m *mockPdTransport) IsClosed() bool                { return false }
 
 func (m *mockPdTransport) Read(p []byte) (n int, err error) {
 	if m.readErr != nil {

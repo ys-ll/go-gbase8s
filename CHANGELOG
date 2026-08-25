@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on Keep a Changelog.
+This project follows Semantic Versioning.
+
+
+## [Unreleased]
+
+### Added
+
+- Nothing yet.
+
+### Changed
+
+- Nothing yet.
+
+### Fixed
+
+- Nothing yet.
+
+### Security
+
+- Added TLS/SSL connection support.
+- Improved password handling in connection strings.
+
+
+## [0.1.0] - 2026-07-27
+
+### Added
+
+- Initial release of pure Go driver for GBase8s database.
+- Basic database operations:
+  - Connect
+  - Query
+  - Exec
+- Connection pooling support.
+- Context support for timeout and cancellation.
+- Prepared statement support.
+- Transaction support:
+  - BEGIN
+  - COMMIT
+  - ROLLBACK
+- Native GBase8s data type mapping.
+- DSN parameters:
+  - host
+  - port
+  - database
+  - user
+  - password
+  - charset
+- etc

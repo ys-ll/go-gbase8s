@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/transport"
@@ -83,7 +84,9 @@ func (m *mockPpTransport) Unread(b []byte) error {
 	return nil
 }
 
-func (m *mockPpTransport) Close() error { return m.closeErr }
+func (m *mockPpTransport) Close() error             { return m.closeErr }
+func (m *mockPpTransport) Location() *time.Location { return time.UTC }
+func (m *mockPpTransport) IsClosed() bool           { return m.closeErr != nil }
 
 // ---------------------------------------------------------------------------
 // mockMsg — implements biz.Message
@@ -110,8 +113,8 @@ func errContains(err error, sub string) bool {
 	return err != nil && strings.Contains(err.Error(), sub)
 }
 
-// sqTypeBytes encodes a ProtocolType as big-endian uint16.
-func sqTypeBytes(t constants.ProtocolType) []byte {
+// sqTypeBytes encodes a SQLCommandType as big-endian uint16.
+func sqTypeBytes(t constants.SQLCommandType) []byte {
 	b := make([]byte, 2)
 	binary.BigEndian.PutUint16(b, uint16(t))
 	return b

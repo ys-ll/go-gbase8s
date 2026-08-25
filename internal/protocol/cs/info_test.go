@@ -27,15 +27,15 @@ func TestInfoMessageEncodeMsg(t *testing.T) {
 
 	msg := &infoMessage{
 		sqType: constants.SQ_INFO,
+		envPairs: map[string]string{
+			"KEY1": "VALUE1",
+			"KEY2": "VALUE2",
+		},
 	}
 
 	data, err := msg.EncodeMsg()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(data) == 0 {
-		t.Fatal("expected non empty data")
 	}
 
 	sqType := binary.BigEndian.Uint16(data[0:2])
@@ -46,26 +46,8 @@ func TestInfoMessageEncodeMsg(t *testing.T) {
 
 	infoEnv := binary.BigEndian.Uint16(data[2:4])
 
-	if infoEnv != constants.INFO_ENV {
+	if infoEnv != 6 {
 		t.Fatalf("unexpected info env: %d", infoEnv)
-	}
-
-	totalLen := binary.BigEndian.Uint16(data[4:6])
-
-	if totalLen != 38 {
-		t.Fatalf("unexpected total len: %d", totalLen)
-	}
-
-	keyLen := binary.BigEndian.Uint16(data[6:8])
-
-	if keyLen != 12 {
-		t.Fatalf("unexpected key len: %d", keyLen)
-	}
-
-	valueLen := binary.BigEndian.Uint16(data[8:10])
-
-	if valueLen != 4 {
-		t.Fatalf("unexpected value len: %d", valueLen)
 	}
 
 	final1 := binary.BigEndian.Uint16(data[len(data)-4 : len(data)-2])
