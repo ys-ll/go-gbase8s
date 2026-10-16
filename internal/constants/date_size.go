@@ -31,7 +31,7 @@ const (
 )
 
 const (
-	// INT8 内部结构体 (ifx_int8_t) 符号位常量
+	// INT8 内部结构体 (gb_int8_t) 符号位常量
 	INT8_SIGN_NEG  uint16 = 0xFFFF // 65535 (-1) 负数标识
 	INT8_SIGN_NULL uint16 = 0      // NULL 标识
 

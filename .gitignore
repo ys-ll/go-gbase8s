@@ -5,3 +5,8 @@ gbase8s_trace*
 cmd
 issues
 *.out
+*.test
+*.log
+*.trace
+*.pprof
+*.prof

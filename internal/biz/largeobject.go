@@ -143,7 +143,7 @@ func (lo *LargeObject) createLoSpec(handerID uint32) (lofd int16, data []byte, e
 	createParam := []protocol.IdescField{
 		{
 			SqlType: constants.SQLSENDRECV,
-			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_IFX_LO_SPEC},
+			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_LO_SPEC},
 		},
 		{
 			SqlType: constants.SQLINT,
@@ -257,7 +257,7 @@ func (lo *LargeObject) statLoSpec(handerID uint32, lofd int16) (data []byte, err
 		},
 		{
 			SqlType: constants.SQLSENDRECV,
-			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_IFX_LO_STAT},
+			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_LO_STAT},
 		},
 	}
 	statBindNum := uint16(len(statParam))

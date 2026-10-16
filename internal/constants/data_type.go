@@ -89,8 +89,8 @@ const (
 	XID_BLOB             = 10
 	XID_CLOB             = 11
 	XID_LOLIST           = 12
-	XID_IFX_LO_SPEC      = 13
-	XID_IFX_LO_STAT      = 14
+	XID_LO_SPEC          = 13
+	XID_LO_STAT          = 14
 	XID_STAT             = 15
 	XID_CLIENTBINVAL     = 16
 	XID_STREAM           = 17

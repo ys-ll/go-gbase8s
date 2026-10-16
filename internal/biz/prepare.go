@@ -5,9 +5,6 @@
 package biz
 
 import (
-	"regexp"
-	"strings"
-
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/bidir"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol/cs"
@@ -78,12 +75,28 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 // 	return uint16(len(matches))
 // }
 
-var (
-	// 匹配字符串字面量('...'和"..."），用于剥离引号内的问号，避免误判为占位符
-	sqlStringLiteralRe = regexp.MustCompile(`'(?:''|[^'])*'|"(?:[^"]|"""|\\")*"`)
-)
-
 func countSQLPlaceholders(sql string) uint16 {
-	sqlNoString := sqlStringLiteralRe.ReplaceAllString(sql, "") // 删除引号内问号，避免干扰统计
-	return uint16(strings.Count(sqlNoString, "?"))
+	var (
+		inSingleQuote bool
+		inDoubleQuote bool
+		cnt           uint16
+	)
+	n := len(sql)
+	for i := 0; i < n; i++ {
+		c := sql[i]
+		switch {
+		case c == '\'' && !inDoubleQuote:
+			// 连续两个单引号：'' 转义，不退出字符串
+			if inSingleQuote && i+1 < n && sql[i+1] == '\'' {
+				i++
+			} else {
+				inSingleQuote = !inSingleQuote
+			}
+		case c == '"' && !inSingleQuote:
+			inDoubleQuote = !inDoubleQuote
+		case c == '?' && !inSingleQuote && !inDoubleQuote:
+			cnt++
+		}
+	}
+	return cnt
 }

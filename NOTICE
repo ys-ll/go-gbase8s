@@ -1,21 +1,18 @@
 # GBase8s Go Driver
 
-Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase).
-All Rights Reserved.
+Copyright (c) 2025-present 南大通用数据技术股份有限公司 (GBase). All rights reserved.
 
 ## Trademark Notice
 
-"GBase" and "南大通用" are registered trademarks of
-南大通用数据技术股份有限公司 (GBase).
+"GBase" and "南大通用" are trademarks of 南大通用数据技术股份有限公司 (GBase). All rights to these trademarks are reserved by their respective owner.
 
 ## License Notice
 
-The use, modification, copying, redistribution, and commercial
-deployment of this software are subject to the terms and conditions
-of the applicable license agreement.
+This software is subject to the terms and conditions of the applicable license agreement. No rights to use, modify, copy, redistribute, or commercially deploy this software are granted except as expressly permitted by that agreement.
 
 ## Commercial Licensing Contact
 
-Email: [info@gbase.cn](mailto:info@gbase.cn)
+For commercial licensing inquiries, please contact:
 
-Website: https://www.gbase.cn
+- Email: info@gbase.cn
+- Website: https://www.gbase.cn

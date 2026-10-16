@@ -14,53 +14,64 @@ import (
 const nullByte byte = 0x00
 
 func WriteUShort(buf *bytes.Buffer, v uint16) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [2]byte
+	binary.BigEndian.PutUint16(b[:], v)
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteUInt(buf *bytes.Buffer, v uint32) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], v)
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteULong(buf *bytes.Buffer, v uint64) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], v)
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteShort(buf *bytes.Buffer, v int16) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [2]byte
+	binary.BigEndian.PutUint16(b[:], uint16(v))
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteInt(buf *bytes.Buffer, v int32) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [4]byte
+	binary.BigEndian.PutUint32(b[:], uint32(v))
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteLong(buf *bytes.Buffer, v int64) error {
-	return binary.Write(buf, binary.BigEndian, v)
+	var b [8]byte
+	binary.BigEndian.PutUint64(b[:], uint64(v))
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteInt64AsGbInt8(buf *bytes.Buffer, value int64) error {
-	var sign int16
-	var data0, data1 uint32
-	if value >= 0 {
-		sign = 1
-		unsignedVal := uint64(value)
-		data0 = uint32(unsignedVal & 0xFFFFFFFF)         // 低32位
-		data1 = uint32((unsignedVal >> 32) & 0xFFFFFFFF) // 高32位
-	} else {
+	var b [10]byte
+
+	var sign int16 = 1
+	if value < 0 {
 		sign = -1
-		unsignedVal := uint64(-value)
-		data0 = uint32(unsignedVal & 0xFFFFFFFF)         // 低32位
-		data1 = uint32((unsignedVal >> 32) & 0xFFFFFFFF) // 高32位
+		value = -value
 	}
-	if err := binary.Write(buf, binary.BigEndian, sign); err != nil {
-		return err
-	}
-	if err := binary.Write(buf, binary.BigEndian, data0); err != nil { // 写低位
-		return err
-	}
-	if err := binary.Write(buf, binary.BigEndian, data1); err != nil { // 写高位
-		return err
-	}
-	return nil
+
+	u := uint64(value)
+
+	binary.BigEndian.PutUint16(b[0:2], uint16(sign))
+	binary.BigEndian.PutUint32(b[2:6], uint32(u))
+	binary.BigEndian.PutUint32(b[6:10], uint32(u>>32))
+
+	_, err := buf.Write(b[:])
+	return err
 }
 
 func WriteByte(buf *bytes.Buffer, v byte) error {

@@ -68,8 +68,8 @@ var SqlTypeNamesExt = map[uint16]uint16{
 	constants.XID_RAW:       constants.SQLLVARCHAR,
 	constants.XID_VARBINARY: constants.SQLLVARCHAR,
 	// 	XID_LOLIST           = 12
-	// XID_IFX_LO_SPEC      = 13
-	// XID_IFX_LO_STAT      = 14
+	// XID_LO_SPEC      = 13
+	// XID_LO_STAT      = 14
 	// XID_STAT             = 15
 }
 

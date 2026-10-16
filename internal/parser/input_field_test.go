@@ -278,7 +278,7 @@ func TestInputField_UDTAndSendRecv(t *testing.T) {
 		buf := &bytes.Buffer{}
 		field := protocol.IdescField{
 			SqlType: constants.SQLSENDRECV,
-			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_IFX_LO_SPEC},
+			ExtInfo: protocol.DescExtInfo{ExtID: constants.XID_LO_SPEC},
 		}
 		if err := InputField(buf, "lo_spec_data", field, time.UTC, dummyLoEncodeFunc); err != nil {
 			t.Fatalf("SQLSENDRECV bind failed: %v", err)

@@ -16,7 +16,7 @@ import (
 var dtStrDB *sql.DB
 
 func DtAsString(t *testing.T) {
-	dsn := strings.Replace(defaultDSN, "ParseTime=true", "ParseTime=false", 1)
+	dsn := strings.Replace(testDSN, "ParseTime=true", "ParseTime=false", 1)
 	var err error
 	dtStrDB, err = sql.Open("gbase8s", dsn)
 	if err != nil {

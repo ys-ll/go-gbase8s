@@ -1,53 +1,44 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project are documented in this file.
 
-The format is based on Keep a Changelog.
-This project follows Semantic Versioning.
-
+This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- Nothing yet.
+- TLS/SSL connection support.
 
 ### Changed
 
-- Nothing yet.
+- Improved password handling in connection strings.
 
 ### Fixed
 
-- Nothing yet.
-
 ### Security
-
-- Added TLS/SSL connection support.
-- Improved password handling in connection strings.
-
 
 ## [0.1.0] - 2026-07-27
 
 ### Added
 
-- Initial release of pure Go driver for GBase8s database.
+- Initial release of the pure Go driver for GBase8s.
 - Basic database operations:
-  - Connect
-  - Query
-  - Exec
-- Connection pooling support.
+  - Connection establishment
+  - Query execution
+  - Statement execution
+- Connection pooling support through `database/sql`.
 - Context support for timeout and cancellation.
 - Prepared statement support.
 - Transaction support:
-  - BEGIN
-  - COMMIT
-  - ROLLBACK
-- Native GBase8s data type mapping.
-- DSN parameters:
-  - host
-  - port
-  - database
-  - user
-  - password
-  - charset
-- etc
+  - `BEGIN`
+  - `COMMIT`
+  - `ROLLBACK`
+- GBase8s data type mapping.
+- DSN configuration parameters:
+  - Host
+  - Port
+  - Database
+  - Username
+  - Password
+  - Other

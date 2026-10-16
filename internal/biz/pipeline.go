@@ -6,6 +6,7 @@ package biz
 
 import (
 	"encoding/binary"
+	"sync"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
 	"gitee.com/GBase8s/go-gbase8s/internal/protocol"
@@ -16,7 +17,7 @@ import (
 )
 
 const (
-	defaultPipeBufSize = 1024
+	defaultPipeBufSize = 512
 )
 
 type Message interface {
@@ -34,10 +35,28 @@ type Pipeline struct {
 	buf  []byte
 }
 
+// bufPool 复用 Pipeline 的发送缓冲区，减少每次 NewPipeline 都要 make 512 字节的分配
+var bufPool = sync.Pool{
+	New: func() interface{} {
+		buf := make([]byte, 0, defaultPipeBufSize)
+		return &buf
+	},
+}
+
 func NewPipeline(conn transport.Transport) *Pipeline {
+	buf := bufPool.Get().(*[]byte)
 	return &Pipeline{
 		conn: conn,
-		buf:  make([]byte, 0, defaultPipeBufSize),
+		buf:  (*buf)[:0],
+	}
+}
+
+// nil slice 上 append 是合法的，只是退化为不走池化，不会 panic、不会脏读。
+func (p *Pipeline) release() {
+	if p.buf != nil {
+		buf := p.buf[:0]
+		bufPool.Put(&buf)
+		p.buf = nil
 	}
 }
 
@@ -183,6 +202,7 @@ func (p *Pipeline) checkHandlers() ([]interface{}, error) {
 
 // Execute 便捷方法：发送 + 接收
 func (p *Pipeline) Execute(msgs ...Message) ([]interface{}, error) {
+	defer p.release()
 	op := util.Op("pipeline_execute")
 	if err := p.Send(msgs...); err != nil {
 		return nil, op.Wrap(util.KindProtocol, "failed to send messages", err)

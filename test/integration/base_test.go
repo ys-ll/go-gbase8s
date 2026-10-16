@@ -9,7 +9,6 @@ package gbase8s_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -18,11 +17,6 @@ import (
 )
 
 var (
-	defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9088/c11?PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true&loc=Asia/Shanghai", "gbasedbt123") //&wiretrace=true
-	// defaultDSN = fmt.Sprintf("gbase8s://gbasedbt:%s@192.168.139.83:9086/x_my_frame?sqlmode=mysql&PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true", "gbasedbt123")
-
-	//defaultDSN = "gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9086/xv107?sqlmode=mysql&PROTOCOL=onsoctcp&DBDATE=Y4MD-&ParseTime=true&timeout=30s&gbug=false&GBASEDBTSERVER=G363_rc25_23e0d2&wiretrace=true"
-
 	testDSN    string
 	testConfig *gbase8s.Config
 	testDB, db *sql.DB
@@ -30,21 +24,7 @@ var (
 
 func init() {
 	testDSN = os.Getenv("GBASE_DSN")
-	if testDSN == "" {
-		testDSN = defaultDSN
-	}
-
-	// var testConfig = &gbase8s.Config{
-	// 	User:           "gbasedbt",
-	// 	Passwd:         "gbasedbt123",
-	// 	Addr:           "192.168.139.83:9088",
-	// 	DBName:         "c11",
-	// 	Sqlmode:        "oracle",
-	// 	Protocol:       "onsoctcp",
-	// 	GbasedbtServer: "G363_3X2_1_783c8d",
-	// }
 	testConfig = parseDSNToConfig(testDSN)
-
 }
 
 func TestMain(m *testing.M) {
@@ -59,8 +39,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 
-	testDB.SetMaxOpenConns(30)
-	testDB.SetMaxIdleConns(15) // 与 MaxOpenConns 保持一致，避免空闲连接被过早回收后又要重建
+	testDB.SetMaxOpenConns(60)
+	testDB.SetMaxIdleConns(60)
 	testDB.SetConnMaxLifetime(3 * time.Minute)
 
 	if err = testDB.Ping(); err != nil {

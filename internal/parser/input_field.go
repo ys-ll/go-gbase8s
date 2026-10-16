@@ -356,10 +356,10 @@ func bindUDT(buf *bytes.Buffer, bv bindValue, extInfo protocol.DescExtInfo, call
 
 func bindSendRecv(buf *bytes.Buffer, bv bindValue, extInfo protocol.DescExtInfo) error {
 	switch extInfo.ExtID {
-	case constants.XID_IFX_LO_SPEC, constants.XID_IFX_LO_STAT, constants.XID_BLOB, constants.XID_CLOB:
+	case constants.XID_LO_SPEC, constants.XID_LO_STAT, constants.XID_BLOB, constants.XID_CLOB:
 		extName := "ifx_lo_spec"
 		switch extInfo.ExtID {
-		case constants.XID_IFX_LO_STAT:
+		case constants.XID_LO_STAT:
 			extName = "ifx_lo_stat"
 		case constants.XID_BLOB, constants.XID_CLOB:
 			extName = "blob"
