@@ -34,6 +34,11 @@ func NewBBindMsg(args []any, idesc *protocol.IdescResponse) *bbindMessage {
 func (b *bbindMessage) EncodeMsg() ([]byte, error) {
 	var blobdata []string
 	op := util.Op("encode_bbind")
+	// 无占位符的 SQL 在 Prepare 阶段不会取 IdescResponse，此时 idesc 为 nil；
+	// Pipeline.Send 对每个消息都会调用 EncodeMsg，这里必须能安全跳过。
+	if b.idesc == nil || len(b.args) < len(b.idesc.Fields) {
+		return nil, nil
+	}
 	for i, field := range b.idesc.Fields {
 		sqtype := typeconv.MaskNoNull(field.SqlType)
 		if (sqtype == constants.SQLBYTES || sqtype == constants.SQLTEXT) && !util.IsNilValue(b.args[i]) {

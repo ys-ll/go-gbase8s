@@ -138,6 +138,30 @@ func TestRawQueryHandle(t *testing.T) {
 			wantCount: 2,
 		},
 		{
+			name: "field offset out of range",
+			exec: &mockRawExecutor{
+				resp: []any{
+					&protocol.DescResponse{
+						Fields: []protocol.DescFieldInfo{{Offset: 4, Len: 10}},
+					},
+					&protocol.TupleList{
+						Tuples: []*protocol.TupleResponse{{FieldsData: []byte("abcdef")}},
+					},
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "empty tuple list",
+			exec: &mockRawExecutor{
+				resp: []any{
+					desc,
+					&protocol.TupleList{},
+				},
+			},
+			wantErr: true,
+		},
+		{
 			name: "multiple desc and tuple",
 			exec: &mockRawExecutor{
 				resp: []any{

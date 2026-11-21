@@ -5,6 +5,7 @@
 package biz
 
 import (
+	"sync"
 	"time"
 
 	"gitee.com/GBase8s/go-gbase8s/internal/constants"
@@ -23,7 +24,11 @@ const (
 	loRdWr   = 8
 )
 
-var LoMap = make(map[string]uint32)
+// LoMap 被所有连接共享，必须加锁：并发读写 map 是 runtime fatal error，无法 recover。
+var (
+	LoMap   = make(map[string]uint32)
+	loMapMu sync.RWMutex
+)
 
 type LargeObject struct {
 	executor PipeExecutor
@@ -103,8 +108,11 @@ func (lo *LargeObject) HandleReadData(param []byte) ([]byte, error) {
 }
 
 func (lo *LargeObject) handerID(signature string) (uint32, error) {
-	if handerID, ok := LoMap[signature]; ok {
-		return handerID, nil
+	loMapMu.RLock()
+	cachedID, ok := LoMap[signature]
+	loMapMu.RUnlock()
+	if ok {
+		return cachedID, nil
 	}
 	op := util.Op("lo_query_handle")
 	resp, err := lo.executor.Execute(
@@ -129,7 +137,9 @@ func (lo *LargeObject) handerID(signature string) (uint32, error) {
 	if !found {
 		return 0, op.Newf(util.KindProtocol, "no handler id returned for signature: %s", signature)
 	}
+	loMapMu.Lock()
 	LoMap[signature] = handerID
+	loMapMu.Unlock()
 	return handerID, nil
 }
 

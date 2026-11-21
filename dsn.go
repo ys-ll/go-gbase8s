@@ -255,7 +255,7 @@ func (cfg *Config) FormatDSN() string {
 	}
 	// 再写 Params（覆盖前面的）
 	for k, v := range cfg.Params {
-		params = append(params, fmt.Sprintf("%s=%s", k, v))
+		params = append(params, fmt.Sprintf("%s=%s", k, url.QueryEscape(v)))
 	}
 	if cfg.LockModeWait > 0 {
 		params = append(params, fmt.Sprintf("lockModeWait=%d", cfg.LockModeWait))

@@ -94,12 +94,19 @@ func getPrintFields(conn transport.Transport, fieldCnt uint16, nameTotal uint32)
 		var prvOffset uint32 = 0
 		for i := 1; i < int(fieldCnt); i++ {
 			currentOffset := resField[i].Idx
+			// uint32 相减会下溢成接近 4G 的值，随后 ReadN 会尝试分配数 GB 内存
+			if currentOffset < prvOffset {
+				return nil, op.Newf(util.KindProtocol,
+					"invalid field name offset: %d < %d", currentOffset, prvOffset)
+			}
 			offsetArr[i-1] = currentOffset - prvOffset
 			prvOffset = currentOffset
 		}
-		if fieldCnt > 0 { // 最后一个字段的名称长度
-			offsetArr[fieldCnt-1] = nameTotal - prvOffset
+		if nameTotal < prvOffset {
+			return nil, op.Newf(util.KindProtocol,
+				"invalid field name total length: %d < %d", nameTotal, prvOffset)
 		}
+		offsetArr[fieldCnt-1] = nameTotal - prvOffset
 	}
 	for k, v := range offsetArr {
 		fieldName, err := conn.ReadN(int(v))

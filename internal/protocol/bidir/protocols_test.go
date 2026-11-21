@@ -146,6 +146,15 @@ func TestProtocolsDecodeMsg(t *testing.T) {
 			expectedData:   []byte{0x00},
 			expectErr:      false,
 		},
+		{
+			// strLen+1 在 uint16 上运算时 0xFFFF 会回绕成 0，导致响应体一个字节都不读
+			name:           "strLen=0xFFFF 不回绕",
+			conn:           newMockWithData(0xFFFF, make([]byte, 65536)),
+			expectedSqType: constants.SQ_PROTOCOLS,
+			expectedLen:    0xFFFF,
+			expectedData:   make([]byte, 65536),
+			expectErr:      false,
+		},
 	}
 
 	for _, tt := range tests {

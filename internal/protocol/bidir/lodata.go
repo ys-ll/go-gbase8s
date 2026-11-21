@@ -224,6 +224,10 @@ func (l *lodataResponse) DecodeMsg(conn transport.Transport) (*protocol.LodataRe
 				return nil, op.Wrap(util.KindIO, "failed to read next part size", err)
 			}
 			partSize = int32(binary.BigEndian.Uint32(psByte))
+			// 只在进循环前校验过一次；后续块为 0 会死循环、为负会让 chunk[:partSize] panic
+			if partSize <= 0 {
+				return nil, op.Newf(util.KindProtocol, "invalid next part size: %d", partSize)
+			}
 		}
 
 		if int32(len(data)) != totalSize {

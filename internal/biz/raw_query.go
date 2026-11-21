@@ -50,13 +50,19 @@ func (r *RawQuery) Handle(sql string) ([][]byte, error) {
 			continue
 		}
 	}
-	if descResp != nil && tupleResp != nil {
-		var res [][]byte
-		for _, v := range descResp.Fields {
-			res = append(res, tupleResp.Tuples[0].FieldsData[v.Offset:v.Offset+v.Len])
-		}
-		return res, nil
-	} else {
+	if descResp == nil || tupleResp == nil || len(tupleResp.Tuples) == 0 {
 		return nil, r.op.New(util.KindTypeMismatch, "unexpected response type, expected *DescResponse or *TupleList")
 	}
+
+	fieldsData := tupleResp.Tuples[0].FieldsData
+	var res [][]byte
+	for _, v := range descResp.Fields {
+		start, end := int(v.Offset), int(v.Offset)+int(v.Len)
+		if start < 0 || end < start || end > len(fieldsData) {
+			return nil, r.op.Newf(util.KindProtocol,
+				"field data out of range: offset=%d len=%d, tuple data len=%d", v.Offset, v.Len, len(fieldsData))
+		}
+		res = append(res, fieldsData[start:end])
+	}
+	return res, nil
 }

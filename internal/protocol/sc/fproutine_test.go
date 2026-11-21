@@ -255,3 +255,29 @@ func TestFproutineResponseDecodeMsg(t *testing.T) {
 		})
 	}
 }
+
+// 字段值读取失败时不能吞掉 err：nil slice 上传给 binary.BigEndian.Uint32 会 panic。
+func TestFproutineDecodeMsgFieldValueReadError(t *testing.T) {
+	calls := 0
+	conn := &mockTransport{readNFunc: func(n int) ([]byte, error) {
+		calls++
+		switch calls {
+		case 1: // fieldCnt
+			b := make([]byte, 2)
+			binary.BigEndian.PutUint16(b, 1)
+			return b, nil
+		case 2: // field type
+			b := make([]byte, 2)
+			binary.BigEndian.PutUint16(b, constants.SQLINT)
+			return b, nil
+		case 3: // indicator + precision
+			return make([]byte, 4), nil
+		default: // field value: 模拟连接中断
+			return nil, errors.New("short read")
+		}
+	}}
+
+	if _, err := NewFproutineResp().DecodeMsg(conn); err == nil {
+		t.Fatal("expected error when field value read fails")
+	}
+}

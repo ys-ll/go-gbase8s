@@ -57,7 +57,7 @@ func (p *protocols) DecodeMsg(conn transport.Transport) (*protocol.ProtocolsResp
 		return nil, op.Newf(util.KindProtocol, "response length too large: %d", strLen)
 	}
 
-	data, err := conn.ReadN(int(strLen + 1))
+	data, err := conn.ReadN(int(strLen) + 1) // 先转 int 再 +1，避免 uint16 在 0xFFFF 时回绕为 0
 	if err != nil {
 		return nil, op.Wrap(util.KindIO, "failed to read response data", err)
 	}

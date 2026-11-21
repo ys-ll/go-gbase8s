@@ -66,15 +66,6 @@ func (p *Prepare) Handle(sql string) (desc *protocol.DescResponse, idesc *protoc
 	return
 }
 
-// todo 效率问题
-// func countSQLPlaceholders(sql string) uint16 {
-// 	reString := regexp.MustCompile(`'(?:''|[^'])*'|"(?:[^"]|"""|\\")*"`) // 去掉字符串字面量里的问号，以免干扰统计
-// 	sqlNoString := reString.ReplaceAllString(sql, "")                    // 删除引号内问号
-// 	re := regexp.MustCompile(`\?`)                                       // 匹配 ?
-// 	matches := re.FindAllStringIndex(sqlNoString, -1)
-// 	return uint16(len(matches))
-// }
-
 func countSQLPlaceholders(sql string) uint16 {
 	var (
 		inSingleQuote bool

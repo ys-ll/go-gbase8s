@@ -703,3 +703,36 @@ func TestGetTypeExtInfo(t *testing.T) {
 		})
 	}
 }
+
+// 字段 Idx 超过 nameTotal 时，uint32 相减会下溢成近 4G 的读取长度。
+func TestGetPrintFieldsRejectsInvalidNameOffset(t *testing.T) {
+	var maxRead int
+	calls := 0
+	conn := &mockTransport{readNFunc: func(n int) ([]byte, error) {
+		if n > maxRead {
+			maxRead = n
+		}
+		if n > 1024 {
+			return nil, errors.New("oversized read")
+		}
+		calls++
+		switch calls {
+		case 1, 3: // 两个字段的描述，各 10 字节
+			b := make([]byte, 10)
+			if calls == 3 {
+				binary.BigEndian.PutUint32(b[0:4], 100) // Idx 大于 nameTotal
+			}
+			binary.BigEndian.PutUint16(b[8:10], constants.SQLINT)
+			return b, nil
+		default: // 字段长度，4 字节
+			return make([]byte, n), nil
+		}
+	}}
+
+	if _, err := getPrintFields(conn, 2, 10); err == nil {
+		t.Fatal("expected protocol error for invalid field name offsets")
+	}
+	if maxRead > 1024 {
+		t.Fatalf("attempted oversized read of %d bytes", maxRead)
+	}
+}

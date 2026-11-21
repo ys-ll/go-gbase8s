@@ -34,6 +34,40 @@ func TestNewBBindMsg(t *testing.T) {
 	}
 }
 
+// 无占位符的 prepared statement 在 Prepare 阶段不会取 IdescResponse，
+// 但 Pipeline.Send 仍会调用每个消息的 EncodeMsg，不能解引用 nil idesc。
+func TestBBindMessageEncodeMsgNilOrShortArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		msg  *bbindMessage
+	}{
+		{
+			name: "nil idesc",
+			msg:  NewBBindMsg(nil, nil),
+		},
+		{
+			name: "fewer args than fields",
+			msg: NewBBindMsg([]any{"abc"}, &protocol.IdescResponse{
+				Fields: []protocol.IdescField{
+					{SqlType: constants.SQLTEXT},
+					{SqlType: constants.SQLINT},
+				},
+			}),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := tt.msg.EncodeMsg()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if data != nil {
+				t.Fatalf("expected nil data, got %v", data)
+			}
+		})
+	}
+}
+
 func TestBBindMessageEncodeMsgNoBlob(t *testing.T) {
 	msg := &bbindMessage{
 		sqType: constants.SQ_BBIND,

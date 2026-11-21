@@ -61,13 +61,22 @@ func (d *fproutineResponse) DecodeMsg(conn transport.Transport) (*protocol.Fprou
 
 		switch otype {
 		case constants.SQLINT, constants.SQLSERIAL:
-			valByte, _ := conn.ReadN(4)
+			valByte, err := conn.ReadN(4)
+			if err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to read int field value", err)
+			}
 			pv.Value = int(binary.BigEndian.Uint32(valByte))
 		case constants.SQLINT8, constants.SQLSERIAL8:
-			valByte, _ := conn.ReadN(8)
+			valByte, err := conn.ReadN(8)
+			if err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to read int8 field value", err)
+			}
 			pv.Value = int(binary.BigEndian.Uint64(valByte))
 		case constants.SQLBOOL, constants.SQLLVARCHAR, constants.SQLSENDRECV, constants.SQLUDTVAR, constants.SQLUDTFIXED:
-			pv.Value, _ = transport.ReadLenPrefixedByteBy4(conn)
+			pv.Value, err = transport.ReadLenPrefixedByteBy4(conn)
+			if err != nil {
+				return nil, op.Wrap(util.KindIO, "failed to read field value", err)
+			}
 		default:
 			err = op.Newf(util.KindInternal, "unsupported SQL type %d for field", otype)
 			return nil, err
