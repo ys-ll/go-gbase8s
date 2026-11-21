@@ -117,7 +117,7 @@ func writePadLenAndBlkStr(buf *bytes.Buffer, s string, isBig bool) error {
 	data := []byte(s)
 	originLen := len(data)
 	if isBig {
-		if originLen > math.MaxUint32 {
+		if uint64(originLen) > math.MaxUint32 {
 			return fmt.Errorf("writePadLenAndBlkStr: length %d exceeds uint32 max", originLen)
 		}
 		if err := WriteUInt(buf, uint32(originLen)); err != nil {

@@ -13,8 +13,6 @@ COVERAGE_OUT  := $(COVERAGE_DIR)/coverage.out
 COVERAGE_HTML := $(COVERAGE_DIR)/coverage.html
 
 # 集成测试连接字符串，可通过命令行参数或环境变量设置。
-# 示例：
-#   make test-integration GBASE_DSN='gbase8s://user:password@host:9088/dbname?GBASEDBTSERVER=server&PROTOCOL=onsoctcp'
 GBASE_DSN ?=
 
 # 版本信息：优先读取 Git 标签。
@@ -71,7 +69,7 @@ tidy: ## 整理 Go 模块依赖
 .PHONY: test
 test: ## 运行单元测试
 	@echo "$(GREEN)► 正在运行单元测试...$(RESET)"
-	$(GO) test $(GOFLAGS) ./...
+	$(GO) test -count=1 $(GOFLAGS) ./...
 	@echo "$(GREEN)✔ 单元测试完成$(RESET)"
 
 .PHONY: test-v
@@ -91,6 +89,20 @@ test-race: ## 运行单元测试并检测数据竞争
 	$(GO) test -race $(GOFLAGS) ./...
 	@echo "$(GREEN)✔ 竞态检测完成$(RESET)"
 
+# ---------- 交叉编译检查 ----------
+.PHONY: test-cross
+test-cross: ## 四平台交叉编译检查（arm32/amd32/arm64/amd64 的 build+vet）
+	@echo "$(GREEN)► 交叉编译检查：arm32、amd32、arm64、amd64 ...$(RESET)"
+	@GOOS=linux GOARCH=arm GOARM=7 $(GO) build $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=arm GOARM=7 $(GO) vet $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=386 $(GO) build $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=386 $(GO) vet $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=arm64 $(GO) build $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=arm64 $(GO) vet $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=amd64 $(GO) build $(GOFLAGS) ./...
+	@GOOS=linux GOARCH=amd64 $(GO) vet $(GOFLAGS) ./...
+	@echo "$(GREEN)✔ 四平台交叉编译检查通过$(RESET)"
+
 .PHONY: test-short
 test-short: ## 运行短测试，跳过耗时较长的用例
 	$(GO) test -short $(GOFLAGS) ./...
@@ -102,20 +114,15 @@ bench: ## 运行基准测试并统计内存分配
 
 # ---------- 集成测试 ----------
 # 运行前需要设置 GBASE_DSN。
-#
 # 示例：
 #   make test-integration GBASE_DSN='gbase8s://user:password@host:9088/dbname?GBASEDBTSERVER=server&PROTOCOL=onsoctcp'
-#
 # 也可以提前导出环境变量： &wiretrace=true
 # 	export GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9088/c11?PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true&loc=Asia/Shanghai'
-# 	export GBASE_DSN='gbase8s://gbasedbt:gbasedbt123@192.168.139.83:9086/x_my_frame?sqlmode=mysql&PROTOCOL=onsoctcp&timeout=30s&wiretrace=false&DBDATE=Y4MD-&ParseTime=true'
-
-
 .PHONY: test-integration
 test-integration: ## 运行集成测试（需要设置 GBASE_DSN）
 	@test -n "$(GBASE_DSN)" || { echo "$(RED)✘ 请先设置 GBASE_DSN$(RESET)"; exit 1; }
 	@echo "$(GREEN)► 正在运行集成测试...$(RESET)"
-	GBASE_DSN="$(GBASE_DSN)" $(GO) test -tags integration -v $(GOFLAGS) ./...
+	GBASE_DSN="$(GBASE_DSN)" $(GO) test -count=1 -tags integration -v $(GOFLAGS) ./...
 	@echo "$(GREEN)✔ 集成测试完成$(RESET)"
 
 .PHONY: test-integration-race
@@ -221,7 +228,7 @@ test-report: ## 测试报告（统计 + 详情 + 覆盖率）
 
 # ---------- 综合检查 ----------
 .PHONY: check
-check: fmt vet lint test ## 一键检查：格式化、静态分析、代码规范和单元测试
+check: fmt vet lint test test-cross ## 一键检查：格式化、静态分析、代码规范、单元测试和四平台交叉编译
 	@echo "$(GREEN)✔ 全部检查通过$(RESET)"
 
 .PHONY: check-all

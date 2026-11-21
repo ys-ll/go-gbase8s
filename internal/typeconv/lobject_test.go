@@ -23,7 +23,7 @@ func TestNewCreateLoSpec(t *testing.T) {
 		t.Fatalf(
 			"unexpected magic: got=%x want=%x",
 			spec.csMagic,
-			0xedfedada,
+			uint32(0xedfedada),
 		)
 	}
 
@@ -109,7 +109,7 @@ func TestLoCreateSpec_ToBytes(t *testing.T) {
 		t.Fatalf(
 			"unexpected magic bytes: got=%x want=%x",
 			magic,
-			0xedfedada,
+			uint32(0xedfedada),
 		)
 	}
 }
@@ -145,7 +145,7 @@ func TestLoCreateSpec_writeTo(t *testing.T) {
 		t.Fatalf(
 			"unexpected magic: got=%x want=%x",
 			got,
-			0xedfedada,
+			uint32(0xedfedada),
 		)
 	}
 
