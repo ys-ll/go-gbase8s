@@ -6,6 +6,7 @@ package gbase8s
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -179,7 +180,7 @@ func (c *connection) PrepareContext(ctx context.Context, query string) (driver.S
 }
 
 func (c *connection) Begin() (driver.Tx, error) {
-	return c.begin(false)
+	return c.beginWithOptions(driver.TxOptions{})
 }
 
 func (c *connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
@@ -192,19 +193,54 @@ func (c *connection) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 	}
 	defer c.stopWatching()
 
-	return c.begin(opts.ReadOnly)
+	return c.beginWithOptions(opts)
 }
 
-func (c *connection) begin(readOnly bool) (driver.Tx, error) {
+// beginWithOptions 开启事务并下发只读/隔离级别选项；
+// GBase 8s 不支持对应选项时明确报错，而非静默接受
+func (c *connection) beginWithOptions(opts driver.TxOptions) (driver.Tx, error) {
 	if c.closed.Load() {
 		return nil, driver.ErrBadConn
 	}
 
-	_ = readOnly
-	err := connBegin(c)
-	if err != nil {
+	if err := connBegin(c); err != nil {
 		return nil, c.markBadConn(err)
 	}
+
+	// 下发失败时回滚事务，避免残留半开事务
+	fail := func(err error) (driver.Tx, error) {
+		_, _, _ = connRawExecute(c, "ROLLBACK WORK")
+		return nil, c.markBadConn(err)
+	}
+
+	if opts.ReadOnly {
+		if _, _, err := connRawExecute(c, "SET TRANSACTION READ ONLY"); err != nil {
+			return fail(fmt.Errorf("gbase8s: begin read-only transaction: %w", err))
+		}
+	}
+
+	switch sql.IsolationLevel(opts.Isolation) {
+	case sql.LevelDefault:
+	case sql.LevelReadUncommitted:
+		if _, _, err := connRawExecute(c, "SET ISOLATION TO DIRTY READ"); err != nil {
+			return fail(fmt.Errorf("gbase8s: set isolation dirty read: %w", err))
+		}
+	case sql.LevelReadCommitted:
+		if _, _, err := connRawExecute(c, "SET ISOLATION TO COMMITTED READ"); err != nil {
+			return fail(fmt.Errorf("gbase8s: set isolation committed read: %w", err))
+		}
+	case sql.LevelRepeatableRead, sql.LevelSerializable:
+		// GBase 8s 无 SERIALIZABLE 关键字（实测报 -201），
+		// 其最高隔离级别 REPEATABLE READ 语义与 SERIALIZABLE 等价
+		if _, _, err := connRawExecute(c, "SET ISOLATION TO REPEATABLE READ"); err != nil {
+			return fail(fmt.Errorf("gbase8s: set isolation repeatable read: %w", err))
+		}
+	case sql.LevelSnapshot, sql.LevelLinearizable:
+		return fail(fmt.Errorf("gbase8s: unsupported transaction isolation level %d", opts.Isolation))
+	default:
+		return fail(fmt.Errorf("gbase8s: unsupported transaction isolation level %d", opts.Isolation))
+	}
+
 	return &tx{c}, nil
 }
 
